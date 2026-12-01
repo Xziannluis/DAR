@@ -13,10 +13,12 @@ session_set_cookie_params([
 session_start();
 require_once __DIR__ . '/web.php';
 require_once __DIR__ . '/actions/outgoing.php';
+require_once __DIR__ . '/actions/incoming.php';
 require_once __DIR__ . '/actions/backup.php';
 
 $database = application_database();
 $account = current_account($database);
+$incomingOffice = incoming_account_office($account);
 $flash = $_SESSION['flash_message'] ?? null;
 unset($_SESSION['flash_message']);
 
@@ -44,7 +46,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $matched = find_account($database, $username);
         if (
             $matched === null
-            || !in_array($matched['role'], ['admin', 'outgoing'], true)
+            || $matched['role'] !== 'admin'
+                && $matched['role'] !== 'outgoing'
+                && !is_incoming_account_role($matched['role'])
             || !password_verify($password, $matched['password_hash'])
         ) {
             flash_message('Username or password is incorrect.');
@@ -120,6 +124,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         delete_outgoing_record($database, $account);
     }
 
+    if ($action === 'create-incoming-record') {
+        if ($account === null || $incomingOffice !== 'Records Office') {
+            flash_message('Only the Records Office account can create incoming records.');
+            redirect_to();
+        }
+        save_incoming_record($database, $account);
+    }
+
+    if ($action === 'route-incoming-record') {
+        if ($account === null || $incomingOffice === null) {
+            flash_message('Sign in with an incoming office account to route incoming records.');
+            redirect_to();
+        }
+        route_incoming_record($database, $account);
+    }
+
     if ($action === 'create-user') {
         if ($account === null || $account['role'] !== 'admin') {
             flash_message('Sign in as an administrator to create user accounts.');
@@ -128,13 +148,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $username = normalized_username($_POST['username'] ?? null);
         $password = $_POST['password'] ?? null;
-        $role = $_POST['role'] ?? null;
+        $role = is_string($_POST['role'] ?? null) ? $_POST['role'] : '';
+        $validRole = $role === 'outgoing' || is_incoming_account_role($role);
         if (
             $username === null
             || !valid_password($password)
-            || $role !== 'outgoing'
+            || !$validRole
         ) {
-            flash_message('Enter a valid username, an 8–128 character password, and choose Outgoing.');
+            flash_message('Enter a valid username, an 8–128 character password, and choose an account type.');
             redirect_to();
         }
 
@@ -154,7 +175,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect_to();
         }
 
-        flash_message(ucfirst($role) . ' account "' . $username . '" created.', 'success');
+        flash_message(account_role_label($role) . ' account "' . $username . '" created.', 'success');
         redirect_to();
     }
 
@@ -224,6 +245,14 @@ $outgoingView = is_string($requestedOutgoingView)
     && in_array($requestedOutgoingView, ['dashboard', 'entry', 'list', 'logbook'], true)
         ? $requestedOutgoingView
         : 'dashboard';
+$requestedIncomingView = $_GET['incoming_view'] ?? 'list';
+$incomingView = is_string($requestedIncomingView)
+    && in_array($requestedIncomingView, ['entry', 'list'], true)
+        ? $requestedIncomingView
+        : 'list';
+if ($incomingOffice !== 'Records Office' && $incomingView === 'entry') {
+    $incomingView = 'list';
+}
 $requestedRecordYear = filter_var($_GET['year'] ?? null, FILTER_VALIDATE_INT);
 $outgoingRecordYear = in_array($outgoingView, ['list', 'logbook'], true)
     && $requestedRecordYear !== false
@@ -269,6 +298,9 @@ $outgoingEditId = $outgoingRecordYear !== null
         : null;
 $accountList = $account !== null && $account['role'] === 'admin'
     ? list_accounts($database)
+    : [];
+$incomingRecords = $incomingOffice !== null && $incomingView === 'list'
+    ? list_incoming_records($database, $incomingOffice)
     : [];
 $outgoingRecordCount = $account !== null && $account['role'] === 'outgoing'
     ? count_outgoing_records($database, (int) $account['id'])
@@ -331,16 +363,18 @@ $outgoingPageTitles = [
 ];
 $pageTitle = $account !== null && $account['role'] === 'outgoing'
     ? $outgoingPageTitles[$outgoingView] . ' | DAR-RMS'
-    : ($account !== null && $account['role'] === 'admin'
-        ? ['accounts' => 'Manage Accounts', 'import' => 'Import Backup', 'export' => 'Export Backup'][$adminView] . ' | DAR-RMS'
-        : 'Sign in | DAR-RMS');
+    : ($incomingOffice !== null
+        ? ($incomingView === 'entry' ? 'Incoming Entry' : $incomingOffice . ' Incoming Queue') . ' | DAR-RMS'
+        : ($account !== null && $account['role'] === 'admin'
+            ? ['accounts' => 'Manage Accounts', 'import' => 'Import Backup', 'export' => 'Export Backup'][$adminView] . ' | DAR-RMS'
+            : 'Sign in | DAR-RMS'));
 ?>
 <!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Sign in to the DAR-RMS outgoing records workspace." />
+    <meta name="description" content="Sign in to the DAR-RMS incoming and outgoing records workspace." />
     <title><?= escape_html($pageTitle) ?></title>
     <link rel="icon" type="image/png" href="assets/dar-rms-logo.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -351,7 +385,7 @@ $pageTitle = $account !== null && $account['role'] === 'outgoing'
   </head>
   <body class="<?= $account === null ? 'login-background' : 'dashboard-background' ?>">
     <main class="page-shell<?= $account !== null ? ' page-shell-dashboard' : '' ?>">
-      <section class="welcome-panel<?= $account !== null ? ' workspace-sidebar' : '' ?>" aria-label="<?= $account !== null && $account['role'] === 'admin' ? 'Administrator navigation' : ($account !== null ? 'Outgoing workspace navigation' : 'About DAR-RMS') ?>">
+      <section class="welcome-panel<?= $account !== null ? ' workspace-sidebar' : '' ?>" aria-label="<?= $account !== null && $account['role'] === 'admin' ? 'Administrator navigation' : ($incomingOffice !== null ? 'Incoming workspace navigation' : ($account !== null ? 'Outgoing workspace navigation' : 'About DAR-RMS')) ?>">
         <a class="brand brand-light" href="index.php" aria-label="DAR-RMS home">
           <img class="brand-logo" src="assets/dar-rms-logo.png" alt="" />
           <span class="brand-copy">
@@ -379,6 +413,19 @@ $pageTitle = $account !== null && $account['role'] === 'outgoing'
               <span>Logbook</span>
             </a>
           </nav>
+        <?php elseif ($incomingOffice !== null): ?>
+          <nav class="workspace-nav" aria-label="Incoming sections">
+            <?php if ($incomingOffice === 'Records Office'): ?>
+              <a href="index.php?incoming_view=entry"<?= $incomingView === 'entry' ? ' aria-current="page"' : '' ?>>
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" /></svg>
+                <span>Incoming Entry</span>
+              </a>
+            <?php endif; ?>
+            <a href="index.php?incoming_view=list"<?= $incomingView === 'list' ? ' aria-current="page"' : '' ?>>
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12" /><circle cx="4" cy="6" r=".7" /><circle cx="4" cy="12" r=".7" /><circle cx="4" cy="18" r=".7" /></svg>
+              <span><?= escape_html($incomingOffice) ?> Queue</span>
+            </a>
+          </nav>
         <?php elseif ($account !== null && $account['role'] === 'admin'): ?>
           <nav class="workspace-nav" aria-label="Administrator sections">
             <a href="index.php?admin_view=accounts"<?= $adminView === 'accounts' ? ' aria-current="page"' : '' ?>>
@@ -398,7 +445,7 @@ $pageTitle = $account !== null && $account['role'] === 'outgoing'
           <div class="welcome-copy">
             <span class="eyebrow"><span class="status-dot"></span> YOUR WORKSPACE, IN SYNC</span>
             <h1>Every record, in order.<br />Every detail, at hand.</h1>
-            <p>Keep outgoing records organized, accurate, and easy to find.</p>
+            <p>Keep records organized, routed, accurate, and easy to find.</p>
           </div>
         <?php endif; ?>
 
@@ -433,6 +480,8 @@ $pageTitle = $account !== null && $account['role'] === 'outgoing'
           <?php require __DIR__ . '/pages/admin.php'; ?>
         <?php elseif ($account !== null && $account['role'] === 'outgoing'): ?>
           <?php require __DIR__ . '/pages/outgoing.php'; ?>
+        <?php elseif ($incomingOffice !== null): ?>
+          <?php require __DIR__ . '/pages/incoming.php'; ?>
         <?php elseif ($showSetup): ?>
           <div class="login-content">
             <div class="login-heading">

@@ -29,6 +29,62 @@ const OUTGOING_DOCUMENT_TYPES = [
     'TRANSMITTAL',
     'TRAVEL ORDER',
 ];
+const INCOMING_FINAL_OFFICES = [
+    'GSS',
+    'CASHIERING',
+    'BUDGET',
+    'ACCOUNTING',
+    'PERSONNEL',
+    'PLANNING',
+    'RIO',
+    'RECORDS',
+];
+const INCOMING_ACCOUNT_ROLES = [
+    'incoming_records' => 'Records Office',
+    'incoming_ord' => 'ORD',
+    'incoming_arda' => 'ARDA',
+    'incoming_ardo' => 'ARDO',
+    'incoming_rcao' => 'RCAO',
+    'incoming_ltid' => 'LTID',
+    'incoming_lsd' => 'LSD',
+];
+const INCOMING_ROUTE_STEPS = [
+    'Records Office' => ['ORD'],
+    'ORD' => ['ARDA', 'ARDO'],
+    'ARDA' => ['ARBDSP', 'RCAO'],
+    'ARDO' => ['LTID', 'LSD'],
+    'RCAO' => INCOMING_FINAL_OFFICES,
+    'ARBDSP' => [],
+    'LTID' => [],
+    'LSD' => [],
+];
+
+function incoming_account_office(?array $account): ?string
+{
+    if ($account === null) {
+        return null;
+    }
+    return INCOMING_ACCOUNT_ROLES[(string) ($account['role'] ?? '')] ?? null;
+}
+
+function is_incoming_account_role(mixed $role): bool
+{
+    return is_string($role) && isset(INCOMING_ACCOUNT_ROLES[$role]);
+}
+
+function account_role_label(string $role): string
+{
+    if ($role === 'admin') {
+        return 'Administrator';
+    }
+    if ($role === 'outgoing') {
+        return 'Outgoing';
+    }
+    if (isset(INCOMING_ACCOUNT_ROLES[$role])) {
+        return 'Incoming · ' . INCOMING_ACCOUNT_ROLES[$role];
+    }
+    return $role;
+}
 
 function database_configuration(): array
 {
@@ -75,12 +131,20 @@ function application_database(): PDO
             id INT UNSIGNED NOT NULL AUTO_INCREMENT,
             username VARCHAR(32) NOT NULL,
             password_hash VARCHAR(255) NOT NULL,
-            role ENUM(\'admin\', \'outgoing\') NOT NULL,
+            role VARCHAR(32) NOT NULL,
             created_at DATETIME NOT NULL,
             PRIMARY KEY (id),
             UNIQUE KEY accounts_username_unique (username)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
     );
+    $accountRoleColumn = $database->query(
+        "SELECT COLUMN_TYPE FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'accounts' AND COLUMN_NAME = 'role'"
+    )->fetchColumn();
+    if (is_string($accountRoleColumn) && strpos($accountRoleColumn, 'enum(') === 0) {
+        $database->exec('ALTER TABLE accounts MODIFY role VARCHAR(32) NOT NULL');
+    }
+    $database->exec("UPDATE accounts SET role = 'incoming_records' WHERE role = 'incoming'");
     $database->exec(
         'CREATE TABLE IF NOT EXISTS outgoing_records (
             id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -168,6 +232,66 @@ function application_database(): PDO
             KEY outgoing_images_record_id (record_id),
             CONSTRAINT outgoing_images_record_fk
                 FOREIGN KEY (record_id) REFERENCES outgoing_records (id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+    $database->exec(
+        'CREATE TABLE IF NOT EXISTS incoming_records (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            account_id INT UNSIGNED NOT NULL,
+            book_number TINYINT UNSIGNED NOT NULL,
+            record_number VARCHAR(100) NOT NULL,
+            record_year SMALLINT UNSIGNED NOT NULL,
+            source_origin VARCHAR(200) NOT NULL,
+            location_type VARCHAR(200) NOT NULL,
+            location_details VARCHAR(200) NOT NULL,
+            delivery_method VARCHAR(500) NOT NULL,
+            delivery_details TEXT NOT NULL,
+            tdoc VARCHAR(200) NOT NULL,
+            addressee VARCHAR(200) NOT NULL,
+            date_sent DATE NOT NULL,
+            subject_matter TEXT NOT NULL,
+            action_unit VARCHAR(200) NOT NULL DEFAULT \'\',
+            remarks VARCHAR(2000) NOT NULL DEFAULT \'\',
+            released_by VARCHAR(200) NOT NULL DEFAULT \'\',
+            letter_date DATE NOT NULL,
+            current_office VARCHAR(64) NOT NULL DEFAULT \'Records Office\',
+            created_at DATETIME NOT NULL,
+            PRIMARY KEY (id),
+            UNIQUE KEY incoming_records_book_number_unique (book_number, record_number, record_year),
+            KEY incoming_records_account_created (account_id, created_at, id),
+            KEY incoming_records_current_office (current_office, id),
+            CONSTRAINT incoming_records_account_fk
+                FOREIGN KEY (account_id) REFERENCES accounts (id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+    $database->exec(
+        'CREATE TABLE IF NOT EXISTS incoming_images (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            record_id BIGINT UNSIGNED NOT NULL,
+            original_name VARCHAR(255) NOT NULL,
+            mime_type VARCHAR(127) NOT NULL,
+            image_data MEDIUMBLOB NOT NULL,
+            created_at DATETIME NOT NULL,
+            PRIMARY KEY (id),
+            KEY incoming_images_record_id (record_id),
+            CONSTRAINT incoming_images_record_fk
+                FOREIGN KEY (record_id) REFERENCES incoming_records (id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+    $database->exec(
+        'CREATE TABLE IF NOT EXISTS incoming_routes (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            record_id BIGINT UNSIGNED NOT NULL,
+            from_office VARCHAR(64) NOT NULL,
+            to_office VARCHAR(64) NOT NULL,
+            account_id INT UNSIGNED NOT NULL,
+            routed_at DATETIME NOT NULL,
+            PRIMARY KEY (id),
+            KEY incoming_routes_record_id (record_id, id),
+            CONSTRAINT incoming_routes_record_fk
+                FOREIGN KEY (record_id) REFERENCES incoming_records (id) ON DELETE CASCADE,
+            CONSTRAINT incoming_routes_account_fk
+                FOREIGN KEY (account_id) REFERENCES accounts (id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
     );
     $attachmentMimeColumn = $database->query(
@@ -269,6 +393,54 @@ function list_accounts(PDO $database): array
          ORDER BY created_at DESC, id DESC'
     );
     return $statement === false ? [] : $statement->fetchAll(PDO::FETCH_ASSOC);
+}
+
+function list_incoming_records(PDO $database, string $office): array
+{
+    $statement = $database->prepare(
+        'SELECT r.*
+         FROM incoming_records r
+         WHERE r.current_office = :current_office
+         ORDER BY r.created_at DESC, r.id DESC
+         LIMIT 100'
+    );
+    $statement->execute(['current_office' => $office]);
+    $records = $statement->fetchAll(PDO::FETCH_ASSOC);
+    if ($records === []) {
+        return [];
+    }
+    $recordIds = array_map(static fn (array $record): int => (int) $record['id'], $records);
+    $placeholders = implode(',', array_fill(0, count($recordIds), '?'));
+    $routeStatement = $database->prepare(
+        'SELECT r.record_id, r.from_office, r.to_office, r.routed_at, a.username AS routed_by
+         FROM incoming_routes r
+         INNER JOIN accounts a ON a.id = r.account_id
+         WHERE r.record_id IN (' . $placeholders . ')
+         ORDER BY r.record_id, r.id'
+    );
+    $routeStatement->execute($recordIds);
+    $routesByRecord = [];
+    foreach ($routeStatement->fetchAll(PDO::FETCH_ASSOC) as $route) {
+        $routesByRecord[(int) $route['record_id']][] = $route;
+    }
+    $imageStatement = $database->prepare(
+        'SELECT record_id, id, original_name
+         FROM incoming_images
+         WHERE record_id IN (' . $placeholders . ')
+         ORDER BY record_id, id'
+    );
+    $imageStatement->execute($recordIds);
+    $imagesByRecord = [];
+    foreach ($imageStatement->fetchAll(PDO::FETCH_ASSOC) as $image) {
+        $imagesByRecord[(int) $image['record_id']][] = $image;
+    }
+    foreach ($records as &$record) {
+        $recordId = (int) $record['id'];
+        $record['route_history'] = $routesByRecord[$recordId] ?? [];
+        $record['attachments'] = $imagesByRecord[$recordId] ?? [];
+    }
+    unset($record);
+    return $records;
 }
 
 function valid_iso_date(mixed $value): bool

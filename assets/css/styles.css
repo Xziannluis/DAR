@@ -1992,6 +1992,59 @@ html:not([data-theme="dark"]) .logbook-table td {
   color: #94692f;
 }
 
+.role-incoming {
+  display: inline-block;
+  margin-top: 5px;
+  background: #e5f0e9;
+  color: #35654b;
+}
+
+.incoming-route-history {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.incoming-route-history li {
+  margin: 0 0 5px;
+}
+
+.incoming-route-history small {
+  display: block;
+  color: #899499;
+}
+
+.incoming-route-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #edf0ef;
+}
+
+.incoming-route-form label {
+  color: #687a7b;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.incoming-route-form select {
+  min-width: 150px;
+  padding: 8px 10px;
+  border: 1px solid #dfe7e4;
+  border-radius: 6px;
+  background: #fff;
+  color: #34474d;
+}
+
+.incoming-route-complete {
+  margin: 12px 0 0;
+  color: #35654b;
+  font-size: 11px;
+  font-weight: 600;
+}
+
 @media (max-width: 900px) {
   body {
     padding: 20px;
@@ -2647,6 +2700,24 @@ html[data-theme="dark"] .role-badge.role-outgoing {
   border: 1px solid #786044;
   background: #4b3b27;
   color: #fff !important;
+}
+
+html[data-theme="dark"] .role-badge.role-incoming {
+  border: 1px solid #496957;
+  background: #2b4736;
+  color: #fff !important;
+}
+
+html[data-theme="dark"] .incoming-route-form label,
+html[data-theme="dark"] .incoming-route-complete,
+html[data-theme="dark"] .incoming-route-history small {
+  color: #b6ccc0;
+}
+
+html[data-theme="dark"] .incoming-route-form select {
+  border-color: #50685e;
+  background: #1b2b27;
+  color: #e1f2e8;
 }
 
 html[data-theme="dark"] .logbook-table caption {

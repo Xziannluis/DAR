@@ -1,8 +1,8 @@
 <?php
 $adminPageDetails = [
-    'accounts' => ['Manage Accounts', 'Create accounts for outgoing records users.'],
-    'import' => ['Import Backup', 'Restore outgoing records and their attached files from a DAR-RMS backup.'],
-    'export' => ['Export Backup', 'Download a streaming backup of all outgoing records and their attached files.'],
+    'accounts' => ['Manage Accounts', 'Create accounts for outgoing users and each incoming routing office.'],
+    'import' => ['Import Backup', 'Restore outgoing and incoming records, routing history, and attached files from a DAR-RMS backup.'],
+    'export' => ['Export Backup', 'Download a streaming backup of outgoing and incoming records, routing history, and attached files.'],
 ][$adminView];
 ?>
 <section class="dashboard-content admin-content" aria-labelledby="admin-title">
@@ -51,6 +51,9 @@ $adminPageDetails = [
         <label for="new-role">Account type</label>
         <select id="new-role" name="role" required>
           <option value="outgoing">Outgoing</option>
+          <?php foreach (INCOMING_ACCOUNT_ROLES as $incomingRole => $office): ?>
+            <option value="<?= escape_html($incomingRole) ?>">Incoming — <?= escape_html($office) ?></option>
+          <?php endforeach; ?>
         </select>
       </div>
     </div>
@@ -66,13 +69,14 @@ $adminPageDetails = [
       <?php foreach ($accountList as $listed): ?>
         <?php
           $role = (string) $listed['role'];
-          $roleLabel = $role === 'admin' ? 'Administrator' : ucfirst($role);
+          $roleLabel = account_role_label($role);
+          $roleClass = is_incoming_account_role($role) ? 'incoming' : $role;
           $createdAt = strtotime((string) $listed['created_at']);
         ?>
         <li>
           <div class="account-identity">
             <strong><?= escape_html($listed['username']) ?></strong>
-            <span class="role-badge role-<?= escape_html($role) ?>"><?= escape_html($roleLabel) ?></span>
+            <span class="role-badge role-<?= escape_html($roleClass) ?>"><?= escape_html($roleLabel) ?></span>
           </div>
           <div class="account-actions">
             <time><?= $createdAt === false ? '—' : escape_html(date('M j, Y', $createdAt)) ?></time>
@@ -99,26 +103,26 @@ $adminPageDetails = [
   </div>
   <?php elseif ($adminView === 'import'): ?>
     <section class="account-form backup-panel" aria-labelledby="backup-import-title">
-      <h2 id="backup-import-title">Import outgoing records</h2>
-      <p class="backup-description">Choose a DAR-RMS streaming backup to restore outgoing records and their attachments. Existing records with the same account, book, year, and record number will be skipped.</p>
+      <h2 id="backup-import-title">Import records</h2>
+      <p class="backup-description">Choose a DAR-RMS streaming backup to restore outgoing and incoming records, route history, and attachments. Existing records with the same account, book, year, and record number will be skipped.</p>
       <form class="backup-upload-form" method="post" enctype="multipart/form-data">
         <input type="hidden" name="csrf_token" value="<?= escape_html(csrf_token()) ?>" />
         <input type="hidden" name="action" value="import-outgoing-backup" />
         <div class="form-field">
           <label for="backup-file">Backup file</label>
           <input id="backup-file" name="backup_file" type="file" accept=".jsonl,.ndjson,.json,application/json,application/x-ndjson" required />
-          <small>Use a DAR-RMS .jsonl backup file, up to 2 GB. Older .json backups up to 35 MB are also supported. Matching outgoing accounts and enough temporary disk space must be available.</small>
+          <small>Use a DAR-RMS .jsonl backup file, up to 2 GB. Older .json backups up to 35 MB are also supported. Matching outgoing and incoming office accounts and enough temporary disk space must be available.</small>
         </div>
         <button class="submit-button" type="submit"><span>Import backup</span></button>
       </form>
     </section>
   <?php else: ?>
     <section class="account-form backup-panel" aria-labelledby="backup-export-title">
-      <h2 id="backup-export-title">Export a full outgoing backup</h2>
-      <p class="backup-description">The streaming backup includes all outgoing records, record dates, messenger-service details, subjects, account ownership, and attached files. Account passwords are never included.</p>
+      <h2 id="backup-export-title">Export a full backup</h2>
+      <p class="backup-description">The streaming backup includes all outgoing and incoming records, incoming route history, record dates, messenger-service details, subjects, account ownership, and attached files. Account passwords are never included.</p>
       <dl class="backup-includes">
-        <div><dt>Outgoing records</dt><dd>All accounts, books, and years</dd></div>
-        <div><dt>Attachments</dt><dd>Included with each record</dd></div>
+        <div><dt>Outgoing and incoming records</dt><dd>All accounts, books, and years</dd></div>
+        <div><dt>Incoming routes and attachments</dt><dd>Included with each record</dd></div>
         <div><dt>File type</dt><dd>Streaming JSON Lines (.jsonl), up to 2 GB</dd></div>
       </dl>
       <a class="submit-button backup-download-button" href="index.php?admin_view=export&amp;admin_export=download">

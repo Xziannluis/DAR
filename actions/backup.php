@@ -26,6 +26,17 @@ function write_backup_line($stream, string $line): void
     }
 }
 
+function is_supported_streaming_backup_header(mixed $header): bool
+{
+    if (!is_array($header)) {
+        return false;
+    }
+    $format = $header['format'] ?? null;
+    $version = $header['version'] ?? null;
+    return $format === 'dar-rms-outgoing-backup' && $version === 2
+        || $format === 'dar-rms-backup' && $version === 3;
+}
+
 function is_streaming_backup_file(string $path): bool
 {
     $stream = fopen($path, 'rb');
@@ -42,9 +53,7 @@ function is_streaming_backup_file(string $path): bool
     } catch (JsonException) {
         return false;
     }
-    return is_array($header)
-        && ($header['format'] ?? null) === 'dar-rms-outgoing-backup'
-        && ($header['version'] ?? null) === 2;
+    return is_supported_streaming_backup_header($header);
 }
 
 function download_outgoing_backup(PDO $database): never
@@ -57,8 +66,8 @@ function download_outgoing_backup(PDO $database): never
 
     try {
         write_backup_line($temporaryBackup, backup_json_line([
-            'format' => 'dar-rms-outgoing-backup',
-            'version' => 2,
+            'format' => 'dar-rms-backup',
+            'version' => 3,
             'created_at' => gmdate('Y-m-d\TH:i:s\Z'),
         ]));
         $recordIds = $database->query(
@@ -108,6 +117,65 @@ function download_outgoing_backup(PDO $database): never
             }
         }
 
+        $incomingRecordIds = $database->query(
+            "SELECT r.id
+             FROM incoming_records r
+             ORDER BY r.record_year, r.book_number, r.record_number, r.id"
+        )->fetchAll(PDO::FETCH_COLUMN);
+        $incomingRecordStatement = $database->prepare(
+            'SELECT r.*, a.username AS owner_username
+             FROM incoming_records r
+             INNER JOIN accounts a ON a.id = r.account_id
+             WHERE r.id = :id'
+        );
+        $incomingAttachmentStatement = $database->prepare(
+            'SELECT original_name, mime_type, image_data, created_at
+             FROM incoming_images WHERE record_id = :record_id ORDER BY id'
+        );
+        $incomingRouteStatement = $database->prepare(
+            'SELECT r.from_office, r.to_office, r.routed_at, a.username AS routed_by
+             FROM incoming_routes r
+             INNER JOIN accounts a ON a.id = r.account_id
+             WHERE r.record_id = :record_id ORDER BY r.id'
+        );
+        foreach ($incomingRecordIds as $recordIdValue) {
+            $incomingRecordStatement->execute(['id' => (int) $recordIdValue]);
+            $record = $incomingRecordStatement->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($record)) {
+                continue;
+            }
+            $incomingAttachmentStatement->execute(['record_id' => (int) $record['id']]);
+            $attachments = [];
+            foreach ($incomingAttachmentStatement->fetchAll(PDO::FETCH_ASSOC) as $attachment) {
+                $attachments[] = [
+                    'original_name' => (string) $attachment['original_name'],
+                    'mime_type' => (string) $attachment['mime_type'],
+                    'data_base64' => base64_encode((string) $attachment['image_data']),
+                    'created_at' => (string) $attachment['created_at'],
+                ];
+            }
+            $incomingRouteStatement->execute(['record_id' => (int) $record['id']]);
+            $routeHistory = $incomingRouteStatement->fetchAll(PDO::FETCH_ASSOC);
+            unset($record['id'], $record['account_id'], $record['image_count']);
+            $line = backup_json_line([
+                'type' => 'incoming_record',
+                'record' => $record + [
+                    'attachments' => $attachments,
+                    'route_history' => $routeHistory,
+                ],
+            ]);
+            if (strlen($line) > MAX_OUTGOING_BACKUP_LINE_BYTES) {
+                throw new RuntimeException('An incoming record exceeds the supported backup line size.');
+            }
+            write_backup_line($temporaryBackup, $line);
+            if (ftell($temporaryBackup) > MAX_OUTGOING_BACKUP_BYTES) {
+                fclose($temporaryBackup);
+                http_response_code(413);
+                header('Content-Type: text/plain; charset=utf-8');
+                exit('This backup is larger than the supported 2 GB limit.');
+            }
+        }
+
         $backupStats = fstat($temporaryBackup);
         $backupSize = is_array($backupStats) ? (int) ($backupStats['size'] ?? 0) : 0;
         if ($backupSize <= 0 || $backupSize > MAX_OUTGOING_BACKUP_BYTES) {
@@ -118,7 +186,7 @@ function download_outgoing_backup(PDO $database): never
         }
         rewind($temporaryBackup);
         header('Content-Type: application/x-ndjson; charset=utf-8');
-        header('Content-Disposition: attachment; filename="dar-rms-outgoing-backup-' . gmdate('Y-m-d-His') . '.jsonl"');
+        header('Content-Disposition: attachment; filename="dar-rms-backup-' . gmdate('Y-m-d-His') . '.jsonl"');
         header('Content-Length: ' . $backupSize);
         header('Cache-Control: no-store, private');
         header('X-Content-Type-Options: nosniff');
@@ -136,11 +204,18 @@ function download_outgoing_backup(PDO $database): never
     }
 }
 
-function validate_backup_record(array $record, array $accountIds, int $recordIndex): array
+function validate_backup_record(
+    array $record,
+    array $accountIds,
+    int $recordIndex,
+    string $ownerRole = 'outgoing'
+): array
 {
     $ownerUsername = $record['owner_username'] ?? null;
     if (!is_string($ownerUsername) || !isset($accountIds[$ownerUsername])) {
-        throw new RuntimeException('Record ' . $recordIndex . ' does not match an existing outgoing account username.');
+        throw new RuntimeException(
+            'Record ' . $recordIndex . ' does not match an existing ' . $ownerRole . ' account username.'
+        );
     }
     $bookNumber = filter_var($record['book_number'] ?? null, FILTER_VALIDATE_INT);
     $recordYear = filter_var($record['record_year'] ?? null, FILTER_VALIDATE_INT);
@@ -277,6 +352,144 @@ function insert_backup_record(PDO $database, array $record, array $statements, f
     return true;
 }
 
+function validate_incoming_backup_routes(array $record, array $incomingAccountIds, int $recordIndex): array
+{
+    $currentOffice = $record['current_office'] ?? null;
+    $history = $record['route_history'] ?? null;
+    $allOffices = array_merge(array_keys(INCOMING_ROUTE_STEPS), INCOMING_FINAL_OFFICES);
+    if (
+        !is_string($currentOffice)
+        || !in_array($currentOffice, $allOffices, true)
+        || !is_array($history)
+        || count($history) < 1
+        || count($history) > 1000
+    ) {
+        throw new RuntimeException('Incoming record ' . $recordIndex . ' has invalid routing data.');
+    }
+
+    $validatedHistory = [];
+    $lastOffice = null;
+    foreach ($history as $route) {
+        if (
+            !is_array($route)
+            || !is_string($route['from_office'] ?? null)
+            || !is_string($route['to_office'] ?? null)
+            || !is_string($route['routed_by'] ?? null)
+            || !isset($incomingAccountIds[$route['routed_by']])
+            || !is_string($route['routed_at'] ?? null)
+            || strtotime($route['routed_at']) === false
+        ) {
+            throw new RuntimeException('Incoming record ' . $recordIndex . ' has an invalid route event.');
+        }
+        $fromOffice = $route['from_office'];
+        $toOffice = $route['to_office'];
+        $isIntake = count($validatedHistory) === 0
+            && $fromOffice === 'Records Office'
+            && $toOffice === 'Records Office';
+        if (
+            !$isIntake
+            && ($lastOffice !== $fromOffice
+                || !in_array($toOffice, INCOMING_ROUTE_STEPS[$fromOffice] ?? [], true))
+        ) {
+            throw new RuntimeException('Incoming record ' . $recordIndex . ' has an invalid route sequence.');
+        }
+        $validatedHistory[] = [
+            'from_office' => $fromOffice,
+            'to_office' => $toOffice,
+            'account_id' => $incomingAccountIds[$route['routed_by']],
+            'routed_at' => $route['routed_at'],
+        ];
+        $lastOffice = $toOffice;
+    }
+    if ($lastOffice !== $currentOffice) {
+        throw new RuntimeException('Incoming record ' . $recordIndex . ' has a route history that does not match its current office.');
+    }
+    return $validatedHistory;
+}
+
+function insert_incoming_backup_record(
+    PDO $database,
+    array $record,
+    array $routeHistory,
+    array $statements,
+    finfo $mimeDetector
+): bool {
+    $statements['incoming_duplicate']->execute([
+        'book_number' => $record['book_number'],
+        'record_number' => $record['record_number'],
+        'record_year' => $record['record_year'],
+    ]);
+    if ($statements['incoming_duplicate']->fetchColumn() !== false) {
+        return false;
+    }
+
+    $statements['incoming_record']->execute([
+        'account_id' => $record['account_id'],
+        'book_number' => $record['book_number'],
+        'record_number' => $record['record_number'],
+        'record_year' => $record['record_year'],
+        'source_origin' => $record['source_origin'],
+        'location_type' => $record['location_type'],
+        'location_details' => $record['location_details'],
+        'delivery_method' => $record['delivery_method'],
+        'delivery_details' => $record['delivery_details'],
+        'tdoc' => $record['tdoc'],
+        'addressee' => $record['addressee'],
+        'date_sent' => $record['date_sent'],
+        'subject_matter' => $record['subject_matter'],
+        'action_unit' => $record['action_unit'],
+        'remarks' => $record['remarks'],
+        'released_by' => $record['released_by'],
+        'letter_date' => $record['letter_date'],
+        'current_office' => $record['current_office'],
+        'created_at' => $record['created_at'],
+    ]);
+    $recordId = (int) $database->lastInsertId();
+    $totalAttachmentBytes = 0;
+    foreach ($record['attachments'] as $attachment) {
+        if (!is_array($attachment) || !is_string($attachment['data_base64'] ?? null)) {
+            throw new RuntimeException('An imported incoming record contains an invalid attachment.');
+        }
+        $mimeType = $attachment['mime_type'] ?? null;
+        $originalName = $attachment['original_name'] ?? null;
+        $imageData = base64_decode($attachment['data_base64'], true);
+        if (
+            !is_string($mimeType)
+            || !in_array($mimeType, ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf'], true)
+            || !is_string($originalName) || trim($originalName) === '' || strlen($originalName) > 255
+            || $imageData === false || strlen($imageData) === 0
+            || strlen($imageData) > MAX_OUTGOING_ATTACHMENT_BYTES
+            || $mimeDetector->buffer($imageData) !== $mimeType
+        ) {
+            throw new RuntimeException('An imported incoming record contains an invalid attachment file.');
+        }
+        $totalAttachmentBytes += strlen($imageData);
+        if ($totalAttachmentBytes > MAX_OUTGOING_TOTAL_ATTACHMENT_BYTES) {
+            throw new RuntimeException('An incoming record exceeds the 20 MB combined attachment limit.');
+        }
+        $attachmentCreatedAt = $attachment['created_at'] ?? $record['created_at'];
+        if (!is_string($attachmentCreatedAt) || strtotime($attachmentCreatedAt) === false) {
+            $attachmentCreatedAt = $record['created_at'];
+        }
+        $statements['incoming_attachment']->bindValue(':record_id', $recordId, PDO::PARAM_INT);
+        $statements['incoming_attachment']->bindValue(':original_name', basename($originalName), PDO::PARAM_STR);
+        $statements['incoming_attachment']->bindValue(':mime_type', $mimeType, PDO::PARAM_STR);
+        $statements['incoming_attachment']->bindValue(':image_data', $imageData, PDO::PARAM_LOB);
+        $statements['incoming_attachment']->bindValue(':created_at', $attachmentCreatedAt, PDO::PARAM_STR);
+        $statements['incoming_attachment']->execute();
+    }
+    foreach ($routeHistory as $route) {
+        $statements['incoming_route']->execute([
+            'record_id' => $recordId,
+            'from_office' => $route['from_office'],
+            'to_office' => $route['to_office'],
+            'account_id' => $route['account_id'],
+            'routed_at' => $route['routed_at'],
+        ]);
+    }
+    return true;
+}
+
 function import_outgoing_backup(PDO $database): never
 {
     $upload = $_FILES['backup_file'] ?? null;
@@ -353,9 +566,7 @@ function import_outgoing_backup(PDO $database): never
     }
     if (
         !is_resource($backupStream)
-        || !is_array($header)
-        || ($header['format'] ?? null) !== 'dar-rms-outgoing-backup'
-        || ($header['version'] ?? null) !== 2
+        || !is_supported_streaming_backup_header($header)
     ) {
         if (is_resource($backupStream)) {
             fclose($backupStream);
@@ -367,6 +578,16 @@ function import_outgoing_backup(PDO $database): never
     $accountIds = [];
     foreach ($database->query("SELECT id, username FROM accounts WHERE role = 'outgoing'")->fetchAll(PDO::FETCH_ASSOC) as $row) {
         $accountIds[(string) $row['username']] = (int) $row['id'];
+    }
+    $incomingRoleValues = array_keys(INCOMING_ACCOUNT_ROLES);
+    $incomingRolePlaceholders = implode(',', array_fill(0, count($incomingRoleValues), '?'));
+    $incomingAccountStatement = $database->prepare(
+        'SELECT id, username FROM accounts WHERE role IN (' . $incomingRolePlaceholders . ')'
+    );
+    $incomingAccountStatement->execute($incomingRoleValues);
+    $incomingAccountIds = [];
+    foreach ($incomingAccountStatement->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $incomingAccountIds[(string) $row['username']] = (int) $row['id'];
     }
     $statements = [
         'duplicate' => $database->prepare(
@@ -392,6 +613,33 @@ function import_outgoing_backup(PDO $database): never
             'INSERT INTO outgoing_images (record_id, original_name, mime_type, image_data, created_at)
              VALUES (:record_id, :original_name, :mime_type, :image_data, :created_at)'
         ),
+        'incoming_duplicate' => $database->prepare(
+            'SELECT id FROM incoming_records
+             WHERE book_number = :book_number
+               AND record_number = :record_number AND record_year = :record_year
+             LIMIT 1'
+        ),
+        'incoming_record' => $database->prepare(
+            'INSERT INTO incoming_records (
+                account_id, book_number, record_number, record_year, source_origin,
+                location_type, location_details, delivery_method, delivery_details,
+                tdoc, addressee, date_sent, subject_matter, action_unit, remarks,
+                released_by, letter_date, current_office, created_at
+             ) VALUES (
+                :account_id, :book_number, :record_number, :record_year, :source_origin,
+                :location_type, :location_details, :delivery_method, :delivery_details,
+                :tdoc, :addressee, :date_sent, :subject_matter, :action_unit, :remarks,
+                :released_by, :letter_date, :current_office, :created_at
+             )'
+        ),
+        'incoming_attachment' => $database->prepare(
+            'INSERT INTO incoming_images (record_id, original_name, mime_type, image_data, created_at)
+             VALUES (:record_id, :original_name, :mime_type, :image_data, :created_at)'
+        ),
+        'incoming_route' => $database->prepare(
+            'INSERT INTO incoming_routes (record_id, from_office, to_office, account_id, routed_at)
+             VALUES (:record_id, :from_office, :to_office, :account_id, :routed_at)'
+        ),
     ];
     $mimeDetector = new finfo(FILEINFO_MIME_TYPE);
     $importedCount = 0;
@@ -416,11 +664,45 @@ function import_outgoing_backup(PDO $database): never
             }
             // A few backup files contain the stream metadata twice. Ignore a
             // repeated metadata object wherever it appears in the line stream.
+            if (is_supported_streaming_backup_header($lineData)) {
+                continue;
+            }
             if (
                 is_array($lineData)
-                && ($lineData['format'] ?? null) === 'dar-rms-outgoing-backup'
-                && ($lineData['version'] ?? null) === 2
+                && ($lineData['type'] ?? null) === 'incoming_record'
+                && is_array($lineData['record'] ?? null)
             ) {
+                $recordIndex++;
+                if ($recordIndex > 1000000) {
+                    throw new RuntimeException('The backup contains more than 1,000,000 records.');
+                }
+                $recordData = $lineData['record'];
+                $record = validate_backup_record($recordData, $incomingAccountIds, $recordIndex, 'incoming');
+                $routeHistory = validate_incoming_backup_routes(
+                    $recordData,
+                    $incomingAccountIds,
+                    $recordIndex
+                );
+                $record['current_office'] = $recordData['current_office'];
+                if (insert_incoming_backup_record(
+                    $database,
+                    $record,
+                    $routeHistory,
+                    $statements,
+                    $mimeDetector
+                )) {
+                    $importedCount++;
+                } else {
+                    $skippedCount++;
+                }
+                $batchSize++;
+                if ($batchSize >= 100) {
+                    $database->commit();
+                    $committedImportedCount = $importedCount;
+                    $committedSkippedCount = $skippedCount;
+                    $database->beginTransaction();
+                    $batchSize = 0;
+                }
                 continue;
             }
             // Accept both the current {type: record, record: {...}} envelope and
