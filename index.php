@@ -310,20 +310,10 @@ $outgoingEditId = $outgoingRecordYear !== null
 $accountList = $account !== null && $account['role'] === 'admin'
     ? list_accounts($database)
     : [];
-$requestedIncomingMonth = filter_var($_GET['incoming_month'] ?? null, FILTER_VALIDATE_INT);
-$incomingMonth = $requestedIncomingMonth !== false
-    && $requestedIncomingMonth !== null
-    && $requestedIncomingMonth >= 1
-    && $requestedIncomingMonth <= 12
-        ? $requestedIncomingMonth
-        : null;
-$requestedIncomingDay = filter_var($_GET['incoming_day'] ?? null, FILTER_VALIDATE_INT);
-$incomingDay = $requestedIncomingDay !== false
-    && $requestedIncomingDay !== null
-    && $requestedIncomingDay >= 1
-    && $requestedIncomingDay <= 31
-        ? $requestedIncomingDay
-        : null;
+$requestedIncomingDate = $_GET['incoming_date'] ?? '';
+$incomingDate = is_string($requestedIncomingDate) && valid_iso_date($requestedIncomingDate)
+    ? $requestedIncomingDate
+    : '';
 $requestedIncomingBook = filter_var($_GET['incoming_book'] ?? null, FILTER_VALIDATE_INT);
 $incomingBook = $requestedIncomingBook !== false
     && $requestedIncomingBook !== null
@@ -358,12 +348,8 @@ $incomingRecords = $incomingOffice !== null && (
     )
     : [];
 if (in_array($incomingView, ['list', 'logbook'], true) && $incomingRecordYear !== null) {
-    $incomingRecords = array_values(array_filter($incomingRecords, static function (array $record) use ($incomingMonth, $incomingDay, $incomingBook, $incomingSearch): bool {
-        $receivedDate = (string) ($record['date_sent'] ?? '');
-        if ($incomingMonth !== null && (int) substr($receivedDate, 5, 2) !== $incomingMonth) {
-            return false;
-        }
-        if ($incomingDay !== null && (int) substr($receivedDate, 8, 2) !== $incomingDay) {
+    $incomingRecords = array_values(array_filter($incomingRecords, static function (array $record) use ($incomingDate, $incomingBook, $incomingSearch): bool {
+        if ($incomingDate !== '' && ($record['date_sent'] ?? '') !== $incomingDate) {
             return false;
         }
         if ($incomingBook !== null && (int) ($record['book_number'] ?? 0) !== $incomingBook) {
@@ -643,8 +629,7 @@ $pageTitle = $account !== null && $account['role'] === 'outgoing'
             <div class="login-bottom">
               <p>Need an account? Ask your administrator to get access.</p>
               <div class="secure-note">
-                <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="3.5" y="7" width="9" height="7" rx="1.5" /><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" /></svg>
-                <span>Your data is protected and secure</span>
+              
               </div>
             </div>
           </div>

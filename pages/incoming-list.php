@@ -97,6 +97,40 @@ $incomingMonthNames = [
             $locationDisplay = isset($locationLabels[$locationType]) && $locationDetails !== ''
                 ? $locationLabels[$locationType] . ': ' . $locationDetails
                 : ($locationDetails !== '' ? $locationDetails : ($locationLabels[$locationType] ?? $locationType));
+            $incomingServiceLabels = [
+                'handcarry' => 'Handcarry',
+                'email' => 'Email',
+                'jrs' => 'JRS',
+                'philpost' => 'PhilPost',
+                'odts' => 'ODTS',
+            ];
+            $incomingMethods = array_filter(explode(',', (string) $entry['delivery_method']));
+            $incomingDetails = json_decode((string) $entry['delivery_details'], true);
+            if (!is_array($incomingDetails)) {
+                $incomingDetails = $incomingMethods === []
+                    ? []
+                    : [$incomingMethods[0] => (string) $entry['delivery_details']];
+            }
+            $receivedVia = [];
+            foreach ($incomingMethods as $method) {
+                $methodLabel = $incomingServiceLabels[$method] ?? ucfirst($method);
+                $methodDetails = $incomingDetails[$method] ?? '';
+                if (is_array($methodDetails)) {
+                    $detailParts = [];
+                    if (trim((string) ($methodDetails['handcarry_name'] ?? '')) !== '') {
+                        $detailParts[] = 'Handcarry name: ' . trim((string) $methodDetails['handcarry_name']);
+                    }
+                    if (trim((string) ($methodDetails['reference'] ?? '')) !== '') {
+                        $detailParts[] = $methodLabel . ' reference: ' . trim((string) $methodDetails['reference']);
+                    }
+                    if (trim((string) ($methodDetails['receiver_name'] ?? '')) !== '') {
+                        $detailParts[] = 'Received by: ' . trim((string) $methodDetails['receiver_name']);
+                    }
+                    $receivedVia[] = $methodLabel . ($detailParts === [] ? '' : ' — ' . implode('; ', $detailParts));
+                } else {
+                    $receivedVia[] = $methodLabel . (trim((string) $methodDetails) === '' ? '' : ': ' . trim((string) $methodDetails));
+                }
+            }
           ?>
           <article class="outgoing-record">
             <header class="outgoing-record-heading">
@@ -111,7 +145,7 @@ $incomingMonthNames = [
             <dl class="record-details">
               <div><dt>Source / origin</dt><dd><?= escape_html($entry['source_origin']) ?></dd></div>
               <div><dt>Pages / folder / binder</dt><dd><?= escape_html($locationDisplay) ?></dd></div>
-              <div><dt>Delivery method</dt><dd><?= escape_html($entry['delivery_method']) ?><?= trim((string) $entry['delivery_details']) !== '' ? ': ' . escape_html($entry['delivery_details']) : '' ?></dd></div>
+              <div><dt>Delivered through</dt><dd><?= $receivedVia === [] ? 'Not recorded' : escape_html(implode(' · ', $receivedVia)) ?></dd></div>
               <div><dt>Type of documents</dt><dd><?= escape_html($entry['tdoc']) ?></dd></div>
               <div><dt>Addressee</dt><dd><?= escape_html($entry['addressee']) ?></dd></div>
               <div class="record-date-group">
