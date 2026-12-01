@@ -25,14 +25,10 @@ if ($imageId === false || $imageId === null || $office === null) {
 $statement = $database->prepare(
     'SELECT i.original_name, i.mime_type, i.image_data
      FROM incoming_images i
-     INNER JOIN incoming_records r ON r.id = i.record_id
-     WHERE i.id = :image_id AND r.current_office = :current_office
+     WHERE i.id = :image_id
      LIMIT 1'
 );
-$statement->execute([
-    'image_id' => $imageId,
-    'current_office' => $office,
-]);
+$statement->execute(['image_id' => $imageId]);
 $image = $statement->fetch(PDO::FETCH_ASSOC);
 if (
     !is_array($image)

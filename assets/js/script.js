@@ -32,11 +32,11 @@ themeToggleButtons.forEach((button) => {
 });
 
 document.querySelectorAll("[data-logbook-filters]").forEach((form) => {
-  const searchInput = form.querySelector('input[name="search"]');
+  const searchInput = form.querySelector('input[type="search"]');
   let searchTimer;
 
-  form.querySelectorAll("select").forEach((select) => {
-    select.addEventListener("change", () => {
+  form.querySelectorAll('select, input[type="date"]').forEach((filter) => {
+    filter.addEventListener("change", () => {
       window.clearTimeout(searchTimer);
       form.requestSubmit();
     });

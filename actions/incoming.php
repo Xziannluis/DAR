@@ -54,13 +54,14 @@ function save_incoming_record(PDO $database, array $account): never
         ]);
         $recordId = (int) $database->lastInsertId();
         $routeStatement = $database->prepare(
-            'INSERT INTO incoming_routes (record_id, from_office, to_office, account_id, routed_at)
-             VALUES (:record_id, :from_office, :to_office, :account_id, :routed_at)'
+            'INSERT INTO incoming_routes (record_id, from_office, to_office, action_taken, account_id, routed_at)
+             VALUES (:record_id, :from_office, :to_office, :action_taken, :account_id, :routed_at)'
         );
         $routeStatement->execute([
             'record_id' => $recordId,
             'from_office' => 'Records Office',
             'to_office' => 'Records Office',
+            'action_taken' => 'Received and registered at Records Office.',
             'account_id' => (int) $account['id'],
             'routed_at' => $createdAt,
         ]);
@@ -99,10 +100,20 @@ function route_incoming_record(PDO $database, array $account): never
 {
     $recordId = filter_var($_POST['record_id'] ?? null, FILTER_VALIDATE_INT);
     $nextOffice = $_POST['next_office'] ?? null;
-    if ($recordId === false || $recordId === null || $recordId <= 0 || !is_string($nextOffice)) {
-        flash_message('Choose a valid incoming record and next office.');
+    $actionTaken = $_POST['action_taken'] ?? null;
+    if (
+        $recordId === false
+        || $recordId === null
+        || $recordId <= 0
+        || !is_string($nextOffice)
+        || !is_string($actionTaken)
+        || trim($actionTaken) === ''
+        || strlen(trim($actionTaken)) > 2000
+    ) {
+        flash_message('Choose a valid incoming record and next office, and enter the action taken.');
         redirect_to('incoming_view=list');
     }
+    $actionTaken = trim($actionTaken);
 
     try {
         $database->beginTransaction();
@@ -129,12 +140,13 @@ function route_incoming_record(PDO $database, array $account): never
             'id' => $recordId,
         ]);
         $database->prepare(
-            'INSERT INTO incoming_routes (record_id, from_office, to_office, account_id, routed_at)
-             VALUES (:record_id, :from_office, :to_office, :account_id, :routed_at)'
+            'INSERT INTO incoming_routes (record_id, from_office, to_office, action_taken, account_id, routed_at)
+             VALUES (:record_id, :from_office, :to_office, :action_taken, :account_id, :routed_at)'
         )->execute([
             'record_id' => $recordId,
             'from_office' => $currentOffice,
             'to_office' => $nextOffice,
+            'action_taken' => $actionTaken,
             'account_id' => (int) $account['id'],
             'routed_at' => gmdate('Y-m-d H:i:s'),
         ]);
@@ -150,4 +162,51 @@ function route_incoming_record(PDO $database, array $account): never
 
     flash_message('Incoming record routed to ' . $nextOffice . '.', 'success');
     redirect_to('incoming_view=list');
+}
+
+function comment_on_incoming_record(PDO $database, array $account): never
+{
+    $recordId = filter_var($_POST['record_id'] ?? null, FILTER_VALIDATE_INT);
+    $comment = $_POST['comment_text'] ?? null;
+    if (
+        $recordId === false
+        || $recordId === null
+        || $recordId <= 0
+        || !is_string($comment)
+        || trim($comment) === ''
+        || strlen(trim($comment)) > 2000
+    ) {
+        flash_message('Enter a comment of up to 2,000 characters.');
+        redirect_to('incoming_view=tracking');
+    }
+
+    $comment = trim($comment);
+    try {
+        $recordStatement = $database->prepare(
+            'SELECT id FROM incoming_records WHERE id = :id LIMIT 1'
+        );
+        $recordStatement->execute(['id' => $recordId]);
+        if ($recordStatement->fetchColumn() === false) {
+            flash_message('The incoming document could not be found.');
+            redirect_to('incoming_view=tracking');
+        }
+
+        $commentStatement = $database->prepare(
+            'INSERT INTO incoming_comments (record_id, account_id, comment_text, created_at)
+             VALUES (:record_id, :account_id, :comment_text, :created_at)'
+        );
+        $commentStatement->execute([
+            'record_id' => $recordId,
+            'account_id' => (int) $account['id'],
+            'comment_text' => $comment,
+            'created_at' => gmdate('Y-m-d H:i:s'),
+        ]);
+    } catch (PDOException $error) {
+        error_log('Incoming document comment failed: ' . $error->getMessage());
+        flash_message('Your comment could not be saved. Please try again.');
+        redirect_to('incoming_view=tracking');
+    }
+
+    flash_message('Comment added to the document tracker.', 'success');
+    redirect_to('incoming_view=tracking');
 }

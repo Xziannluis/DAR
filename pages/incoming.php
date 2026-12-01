@@ -1,12 +1,24 @@
 <?php
 $incomingPageDetails = [
+    'dashboard' => [
+        'title' => 'Dashboard',
+        'description' => 'Review incoming records assigned to your office.',
+    ],
     'entry' => [
         'title' => 'Incoming Entry',
         'description' => 'Register received correspondence and begin its Records Office route.',
     ],
     'list' => [
-        'title' => $incomingOffice . ' Queue',
-        'description' => 'Review incoming records assigned to ' . $incomingOffice . ' and route them to the next office.',
+        'title' => $incomingRecordYear === null ? 'Incoming List' : $incomingRecordYear . ' Incoming Records',
+        'description' => $incomingRecordYear === null
+            ? 'Choose a year to review incoming records.'
+            : 'Review incoming records assigned to ' . $incomingOffice . ' and route them to the next office.',
+    ],
+    'logbook' => [
+        'title' => $incomingRecordYear === null ? 'Incoming Logbook' : 'Incoming Logbook · ' . $incomingRecordYear,
+        'description' => $incomingRecordYear === null
+            ? 'Choose a year to review incoming routes and actions.'
+            : 'Track incoming documents across offices, including route history and actions taken.',
     ],
 ][$incomingView];
 ?>
@@ -33,7 +45,9 @@ $incomingPageDetails = [
     <p class="form-message" data-kind="<?= escape_html($flash['kind'] ?? 'error') ?>" role="status"><?= escape_html($flash['message'] ?? '') ?></p>
   <?php endif; ?>
 
-  <?php if ($incomingView === 'entry'): ?>
+  <?php if ($incomingView === 'dashboard'): ?>
+    <?php require __DIR__ . '/incoming-dashboard.php'; ?>
+  <?php elseif ($incomingView === 'entry'): ?>
     <?php require __DIR__ . '/incoming-entry.php'; ?>
   <?php else: ?>
     <?php require __DIR__ . '/incoming-list.php'; ?>

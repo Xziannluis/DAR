@@ -1737,7 +1737,9 @@ html:not([data-theme="dark"]) .logbook-table td {
 }
 
 .month-filter select,
+.record-date-input,
 .record-search-input {
+  box-sizing: border-box;
   height: 36px;
   padding: 0 10px;
   border: 1px solid #dfe7e4;
@@ -1750,6 +1752,12 @@ html:not([data-theme="dark"]) .logbook-table td {
 
 .month-filter select {
   min-width: 145px;
+}
+
+.record-date-input {
+  width: 170px;
+  min-width: 170px;
+  color-scheme: light;
 }
 
 .record-search-input {
@@ -2023,19 +2031,136 @@ html:not([data-theme="dark"]) .logbook-table td {
   border-top: 1px solid #edf0ef;
 }
 
+.incoming-table {
+  min-width: 1500px;
+}
+
+.incoming-record-number strong,
+.incoming-record-number span,
+.incoming-attachment-link {
+  display: block;
+}
+
+.incoming-record-number strong {
+  margin-bottom: 4px;
+}
+
+.incoming-record-number span,
+.incoming-table .incoming-route-history small {
+  color: #899499;
+  font-size: 10px;
+}
+
+.incoming-table .incoming-route-history {
+  min-width: 155px;
+}
+
+.incoming-route-offices {
+  min-width: 64px;
+  margin: 0;
+  padding-left: 0;
+  list-style: none;
+}
+
+.incoming-route-offices li {
+  padding: 2px 0;
+  white-space: nowrap;
+}
+
+.incoming-route-offices li::before {
+  content: "→ ";
+  color: #3b8068;
+  font-weight: 700;
+}
+
+.incoming-action-cell {
+  min-width: 230px;
+}
+
+.incoming-action-cell > p {
+  margin: 4px 0 10px;
+  white-space: pre-wrap;
+}
+
+.incoming-comment-list {
+  max-height: 220px;
+  margin: 6px 0 12px;
+  padding-left: 18px;
+  overflow-y: auto;
+}
+
+.incoming-comment-list li {
+  margin-bottom: 10px;
+}
+
+.incoming-comment-list p {
+  margin: 0 0 3px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.incoming-comment-list small {
+  color: #899499;
+  font-size: 10px;
+}
+
+.incoming-comment-form {
+  display: grid;
+  min-width: 210px;
+  gap: 6px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid #edf0ef;
+}
+
+.incoming-comment-form label {
+  color: #687a7b;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.incoming-comment-form textarea {
+  width: 100%;
+  min-width: 160px;
+  padding: 8px 10px;
+  border: 1px solid #dfe7e4;
+  border-radius: 6px;
+  background: #fff;
+  color: #34474d;
+  font: inherit;
+  resize: vertical;
+}
+
+.incoming-table .incoming-route-form {
+  display: grid;
+  min-width: 190px;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 .incoming-route-form label {
   color: #687a7b;
   font-size: 11px;
   font-weight: 600;
 }
 
-.incoming-route-form select {
+.incoming-route-form select,
+.incoming-route-form textarea {
+  width: 100%;
   min-width: 150px;
   padding: 8px 10px;
   border: 1px solid #dfe7e4;
   border-radius: 6px;
   background: #fff;
   color: #34474d;
+}
+
+.incoming-route-form textarea {
+  min-height: 58px;
+  resize: vertical;
+  font: inherit;
 }
 
 .incoming-route-complete {
@@ -2654,10 +2779,15 @@ html[data-theme="dark"] .outgoing-fields textarea,
 html[data-theme="dark"] .account-form input,
 html[data-theme="dark"] .account-form select,
 html[data-theme="dark"] .month-filter select,
+html[data-theme="dark"] .record-date-input,
 html[data-theme="dark"] .record-search-input {
   border-color: #455a53;
   background-color: #14211f;
   color: #edf4f1;
+}
+
+html[data-theme="dark"] .record-date-input {
+  color-scheme: dark;
 }
 
 html[data-theme="dark"] .outgoing-fields select {
@@ -2715,6 +2845,12 @@ html[data-theme="dark"] .incoming-route-history small {
 }
 
 html[data-theme="dark"] .incoming-route-form select {
+  border-color: #50685e;
+  background: #1b2b27;
+  color: #e1f2e8;
+}
+
+html[data-theme="dark"] .incoming-route-form textarea {
   border-color: #50685e;
   background: #1b2b27;
   color: #e1f2e8;

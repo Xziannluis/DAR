@@ -14,7 +14,8 @@ in a local MySQL/MariaDB database that you can view in phpMyAdmin.
 2. Open `http://localhost/phpmyadmin/`.
 3. Create a database named `dar_rms` using the `utf8mb4_unicode_ci` collation.
 4. The app creates its tables the first time it connects:
-   `accounts`, outgoing record and image tables, and incoming record, image, and route tables.
+   `accounts`, outgoing record and image tables, and incoming record, image,
+   route, and comment tables.
 5. If your MySQL root account has a password, copy
    `database.config.example.php` to `database.config.php` and set the password
    there. The local config file is ignored by Git. The default XAMPP setup uses
@@ -38,14 +39,21 @@ in a local MySQL/MariaDB database that you can view in phpMyAdmin.
 - `outgoing_images` stores image and PDF attachments as binary data.
 - `incoming_records` stores incoming correspondence details and its current office.
 - `incoming_images` stores incoming image and PDF attachments as binary data.
-- `incoming_routes` stores each incoming document's route history.
+- `incoming_routes` stores each incoming document's route history and action-taken notes.
+- `incoming_comments` stores comments posted by incoming-office accounts in the Routing Tracker.
 
 All tables use InnoDB with foreign keys, so deleting an account or record also
 removes its owned records or attachments. Incoming records start at Records Office and route through ORD to ARDA or ARDO.
 Each routing office has its own account and can only route records currently
-assigned to that office. ARDA can route to ARBDSP, a terminal destination
-without an account, or to RCAO, where the final destination is selected from
-GSS, Cashiering, Budget, Accounting, Personnel, Planning, RIO, or Records;
+assigned to that office. The Records Office keeps a tracking table of all
+incoming records after routing, including current office, route history, and
+action-taken notes. The Routing Tracker is available to every incoming office
+account and shows all documents across offices. Offices can comment on tracked
+documents without changing their route or current office. The tracker shows the
+latest From and To offices instead of the full route history. Every route records an
+action-taken note. ARDA can route to ARBDSP, a terminal destination without an
+account, or to RCAO, where the final destination is selected from GSS,
+Cashiering, Budget, Accounting, Personnel, Planning, RIO, or Records;
 those final destinations do not have accounts. ARDO routes only to LTID or
 LSD. Existing generic incoming accounts are migrated to Records Office.
 The outgoing list displays record
@@ -60,7 +68,7 @@ updating or removing records, and printing individual record cards.
 - `scripts/migrate-sqlite-to-mysql.php` copies the existing SQLite data once.
 - `actions/outgoing.php` validates and saves outgoing records.
 - `actions/incoming.php` validates incoming entries and enforces the routing sequence.
-- `pages/incoming.php` and its entry/list views provide incoming entry and routing.
+- `pages/incoming.php` and its entry/list views provide incoming entry, office queues, and the shared routing tracker.
 - `pages/admin.php` renders administrator account management.
 - `pages/outgoing.php` routes the outgoing dashboard, entry form, and record list.
 - `pages/outgoing-dashboard.php` shows the signed-in user's total record count.

@@ -140,6 +140,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         route_incoming_record($database, $account);
     }
 
+    if ($action === 'comment-on-incoming-record') {
+        if ($account === null || $incomingOffice === null) {
+            flash_message('Sign in with an incoming office account to comment on incoming records.');
+            redirect_to();
+        }
+        comment_on_incoming_record($database, $account);
+    }
+
     if ($action === 'create-user') {
         if ($account === null || $account['role'] !== 'admin') {
             flash_message('Sign in as an administrator to create user accounts.');
@@ -247,9 +255,12 @@ $outgoingView = is_string($requestedOutgoingView)
         : 'dashboard';
 $requestedIncomingView = $_GET['incoming_view'] ?? 'list';
 $incomingView = is_string($requestedIncomingView)
-    && in_array($requestedIncomingView, ['entry', 'list'], true)
+    && in_array($requestedIncomingView, ['dashboard', 'entry', 'list', 'logbook', 'tracking'], true)
         ? $requestedIncomingView
         : 'list';
+if ($incomingView === 'tracking') {
+    $incomingView = 'logbook';
+}
 if ($incomingOffice !== 'Records Office' && $incomingView === 'entry') {
     $incomingView = 'list';
 }
@@ -299,9 +310,81 @@ $outgoingEditId = $outgoingRecordYear !== null
 $accountList = $account !== null && $account['role'] === 'admin'
     ? list_accounts($database)
     : [];
-$incomingRecords = $incomingOffice !== null && $incomingView === 'list'
-    ? list_incoming_records($database, $incomingOffice)
+$requestedIncomingMonth = filter_var($_GET['incoming_month'] ?? null, FILTER_VALIDATE_INT);
+$incomingMonth = $requestedIncomingMonth !== false
+    && $requestedIncomingMonth !== null
+    && $requestedIncomingMonth >= 1
+    && $requestedIncomingMonth <= 12
+        ? $requestedIncomingMonth
+        : null;
+$requestedIncomingDay = filter_var($_GET['incoming_day'] ?? null, FILTER_VALIDATE_INT);
+$incomingDay = $requestedIncomingDay !== false
+    && $requestedIncomingDay !== null
+    && $requestedIncomingDay >= 1
+    && $requestedIncomingDay <= 31
+        ? $requestedIncomingDay
+        : null;
+$requestedIncomingBook = filter_var($_GET['incoming_book'] ?? null, FILTER_VALIDATE_INT);
+$incomingBook = $requestedIncomingBook !== false
+    && $requestedIncomingBook !== null
+    && $requestedIncomingBook >= 1
+    && $requestedIncomingBook <= 15
+        ? $requestedIncomingBook
+        : null;
+$requestedIncomingSearch = $_GET['incoming_search'] ?? '';
+$incomingSearch = is_string($requestedIncomingSearch) ? trim($requestedIncomingSearch) : '';
+$requestedIncomingYear = filter_var($_GET['year'] ?? null, FILTER_VALIDATE_INT);
+$incomingRecordYear = in_array($incomingView, ['list', 'logbook'], true)
+    && $requestedIncomingYear !== false
+    && $requestedIncomingYear !== null
+    && $requestedIncomingYear >= 1970
+    && $requestedIncomingYear <= (int) date('Y') + OUTGOING_YEAR_RANGE
+        ? $requestedIncomingYear
+        : null;
+$incomingYears = $incomingOffice !== null
+    && in_array($incomingView, ['list', 'logbook'], true)
+    && $incomingRecordYear === null
+        ? list_incoming_years($database, $incomingOffice, $incomingView === 'logbook')
+        : [];
+$incomingRecords = $incomingOffice !== null && (
+    $incomingView === 'dashboard'
+    || (in_array($incomingView, ['list', 'logbook'], true) && $incomingRecordYear !== null)
+)
+    ? list_incoming_records(
+        $database,
+        $incomingOffice,
+        $incomingView === 'dashboard' || $incomingView === 'logbook',
+        $incomingRecordYear
+    )
     : [];
+if (in_array($incomingView, ['list', 'logbook'], true) && $incomingRecordYear !== null) {
+    $incomingRecords = array_values(array_filter($incomingRecords, static function (array $record) use ($incomingMonth, $incomingDay, $incomingBook, $incomingSearch): bool {
+        $receivedDate = (string) ($record['date_sent'] ?? '');
+        if ($incomingMonth !== null && (int) substr($receivedDate, 5, 2) !== $incomingMonth) {
+            return false;
+        }
+        if ($incomingDay !== null && (int) substr($receivedDate, 8, 2) !== $incomingDay) {
+            return false;
+        }
+        if ($incomingBook !== null && (int) ($record['book_number'] ?? 0) !== $incomingBook) {
+            return false;
+        }
+        if ($incomingSearch === '') {
+            return true;
+        }
+        $parts = [
+            $record['book_number'] ?? '', $record['record_number'] ?? '', $record['tdoc'] ?? '',
+            $record['source_origin'] ?? '', $record['subject_matter'] ?? '',
+        ];
+        foreach ($record['route_history'] ?? [] as $route) {
+            $parts[] = $route['action_taken'] ?? '';
+        }
+        foreach ($record['comments'] ?? [] as $comment) {
+            $parts[] = $comment['comment_text'] ?? '';
+        }
+        return stripos(implode(' ', $parts), $incomingSearch) !== false;
+    }));
+}
 $outgoingRecordCount = $account !== null && $account['role'] === 'outgoing'
     ? count_outgoing_records($database, (int) $account['id'])
     : 0;
@@ -310,6 +393,12 @@ $outgoingRecentEntries = $account !== null
     && $outgoingView === 'dashboard'
         ? array_slice(list_outgoing_records($database, (int) $account['id']), 0, 3)
         : [];
+$incomingRecordCount = $incomingOffice !== null
+    ? count_incoming_records($database, $incomingOffice, true)
+    : 0;
+$incomingRecentEntries = $incomingOffice !== null && $incomingView === 'dashboard'
+    ? array_slice($incomingRecords, 0, 3)
+    : [];
 $outgoingYears = $account !== null
     && $account['role'] === 'outgoing'
     && in_array($outgoingView, ['list', 'logbook'], true)
@@ -364,7 +453,7 @@ $outgoingPageTitles = [
 $pageTitle = $account !== null && $account['role'] === 'outgoing'
     ? $outgoingPageTitles[$outgoingView] . ' | DAR-RMS'
     : ($incomingOffice !== null
-        ? ($incomingView === 'entry' ? 'Incoming Entry' : $incomingOffice . ' Incoming Queue') . ' | DAR-RMS'
+        ? ['dashboard' => 'Dashboard', 'entry' => 'Incoming Entry', 'list' => 'Incoming List', 'logbook' => 'Incoming Logbook'][$incomingView] . ' | DAR-RMS'
         : ($account !== null && $account['role'] === 'admin'
             ? ['accounts' => 'Manage Accounts', 'import' => 'Import Backup', 'export' => 'Export Backup'][$adminView] . ' | DAR-RMS'
             : 'Sign in | DAR-RMS'));
@@ -415,6 +504,10 @@ $pageTitle = $account !== null && $account['role'] === 'outgoing'
           </nav>
         <?php elseif ($incomingOffice !== null): ?>
           <nav class="workspace-nav" aria-label="Incoming sections">
+            <a href="index.php?incoming_view=dashboard"<?= $incomingView === 'dashboard' ? ' aria-current="page"' : '' ?>>
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="3.5" y="13.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="13.5" width="7" height="7" rx="1.5" /></svg>
+              <span>Dashboard</span>
+            </a>
             <?php if ($incomingOffice === 'Records Office'): ?>
               <a href="index.php?incoming_view=entry"<?= $incomingView === 'entry' ? ' aria-current="page"' : '' ?>>
                 <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" /></svg>
@@ -423,7 +516,11 @@ $pageTitle = $account !== null && $account['role'] === 'outgoing'
             <?php endif; ?>
             <a href="index.php?incoming_view=list"<?= $incomingView === 'list' ? ' aria-current="page"' : '' ?>>
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12" /><circle cx="4" cy="6" r=".7" /><circle cx="4" cy="12" r=".7" /><circle cx="4" cy="18" r=".7" /></svg>
-              <span><?= escape_html($incomingOffice) ?> Queue</span>
+              <span>List</span>
+            </a>
+            <a href="index.php?incoming_view=logbook"<?= $incomingView === 'logbook' ? ' aria-current="page"' : '' ?>>
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 19V5m0 14h16M7 15l4-4 3 2 5-6" /><circle cx="19" cy="7" r="1" /></svg>
+              <span>Logbook</span>
             </a>
           </nav>
         <?php elseif ($account !== null && $account['role'] === 'admin'): ?>

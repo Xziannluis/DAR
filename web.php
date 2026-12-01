@@ -81,7 +81,9 @@ function account_role_label(string $role): string
         return 'Outgoing';
     }
     if (isset(INCOMING_ACCOUNT_ROLES[$role])) {
-        return 'Incoming · ' . INCOMING_ACCOUNT_ROLES[$role];
+        return $role === 'incoming_records'
+            ? 'Incoming'
+            : INCOMING_ACCOUNT_ROLES[$role];
     }
     return $role;
 }
@@ -284,6 +286,7 @@ function application_database(): PDO
             record_id BIGINT UNSIGNED NOT NULL,
             from_office VARCHAR(64) NOT NULL,
             to_office VARCHAR(64) NOT NULL,
+            action_taken VARCHAR(2000) NOT NULL DEFAULT \'\',
             account_id INT UNSIGNED NOT NULL,
             routed_at DATETIME NOT NULL,
             PRIMARY KEY (id),
@@ -291,6 +294,32 @@ function application_database(): PDO
             CONSTRAINT incoming_routes_record_fk
                 FOREIGN KEY (record_id) REFERENCES incoming_records (id) ON DELETE CASCADE,
             CONSTRAINT incoming_routes_account_fk
+                FOREIGN KEY (account_id) REFERENCES accounts (id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+    $incomingRouteActionCheck = $database->query(
+        "SELECT COUNT(*) FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE()
+           AND TABLE_NAME = 'incoming_routes'
+           AND COLUMN_NAME = 'action_taken'"
+    );
+    if ((int) $incomingRouteActionCheck->fetchColumn() === 0) {
+        $database->exec(
+            "ALTER TABLE incoming_routes ADD COLUMN action_taken VARCHAR(2000) NOT NULL DEFAULT '' AFTER to_office"
+        );
+    }
+    $database->exec(
+        'CREATE TABLE IF NOT EXISTS incoming_comments (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            record_id BIGINT UNSIGNED NOT NULL,
+            account_id INT UNSIGNED NOT NULL,
+            comment_text VARCHAR(2000) NOT NULL,
+            created_at DATETIME NOT NULL,
+            PRIMARY KEY (id),
+            KEY incoming_comments_record_id (record_id, id),
+            CONSTRAINT incoming_comments_record_fk
+                FOREIGN KEY (record_id) REFERENCES incoming_records (id) ON DELETE CASCADE,
+            CONSTRAINT incoming_comments_account_fk
                 FOREIGN KEY (account_id) REFERENCES accounts (id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
     );
@@ -395,16 +424,22 @@ function list_accounts(PDO $database): array
     return $statement === false ? [] : $statement->fetchAll(PDO::FETCH_ASSOC);
 }
 
-function list_incoming_records(PDO $database, string $office): array
+function list_incoming_records(PDO $database, string $office, bool $showAll = false, ?int $year = null): array
 {
     $statement = $database->prepare(
         'SELECT r.*
          FROM incoming_records r
-         WHERE r.current_office = :current_office
+         WHERE (:show_all = 1 OR r.current_office = :current_office)
+           AND (:filter_year IS NULL OR r.record_year = :record_year)
          ORDER BY r.created_at DESC, r.id DESC
          LIMIT 100'
     );
-    $statement->execute(['current_office' => $office]);
+    $statement->execute([
+        'show_all' => $showAll || $office === 'Records Office' ? 1 : 0,
+        'current_office' => $office,
+        'filter_year' => $year,
+        'record_year' => $year,
+    ]);
     $records = $statement->fetchAll(PDO::FETCH_ASSOC);
     if ($records === []) {
         return [];
@@ -412,7 +447,7 @@ function list_incoming_records(PDO $database, string $office): array
     $recordIds = array_map(static fn (array $record): int => (int) $record['id'], $records);
     $placeholders = implode(',', array_fill(0, count($recordIds), '?'));
     $routeStatement = $database->prepare(
-        'SELECT r.record_id, r.from_office, r.to_office, r.routed_at, a.username AS routed_by
+        'SELECT r.record_id, r.from_office, r.to_office, r.action_taken, r.routed_at, a.username AS routed_by
          FROM incoming_routes r
          INNER JOIN accounts a ON a.id = r.account_id
          WHERE r.record_id IN (' . $placeholders . ')
@@ -434,13 +469,54 @@ function list_incoming_records(PDO $database, string $office): array
     foreach ($imageStatement->fetchAll(PDO::FETCH_ASSOC) as $image) {
         $imagesByRecord[(int) $image['record_id']][] = $image;
     }
+    $commentStatement = $database->prepare(
+        'SELECT c.record_id, c.comment_text, c.created_at, a.username AS commented_by
+         FROM incoming_comments c
+         INNER JOIN accounts a ON a.id = c.account_id
+         WHERE c.record_id IN (' . $placeholders . ')
+         ORDER BY c.record_id, c.id'
+    );
+    $commentStatement->execute($recordIds);
+    $commentsByRecord = [];
+    foreach ($commentStatement->fetchAll(PDO::FETCH_ASSOC) as $comment) {
+        $commentsByRecord[(int) $comment['record_id']][] = $comment;
+    }
     foreach ($records as &$record) {
         $recordId = (int) $record['id'];
         $record['route_history'] = $routesByRecord[$recordId] ?? [];
         $record['attachments'] = $imagesByRecord[$recordId] ?? [];
+        $record['comments'] = $commentsByRecord[$recordId] ?? [];
     }
     unset($record);
     return $records;
+}
+
+function list_incoming_years(PDO $database, string $office, bool $showAll = false): array
+{
+    $statement = $database->prepare(
+        'SELECT record_year, COUNT(*) AS record_count
+         FROM incoming_records
+         WHERE (:show_all = 1 OR current_office = :current_office)
+         GROUP BY record_year
+         ORDER BY record_year DESC'
+    );
+    $statement->execute([
+        'show_all' => $showAll || $office === 'Records Office' ? 1 : 0,
+        'current_office' => $office,
+    ]);
+    return $statement->fetchAll(PDO::FETCH_ASSOC);
+}
+
+function count_incoming_records(PDO $database, string $office, bool $showAll = false): int
+{
+    $statement = $database->prepare(
+        'SELECT COUNT(*) FROM incoming_records WHERE (:show_all = 1 OR current_office = :current_office)'
+    );
+    $statement->execute([
+        'show_all' => $showAll ? 1 : 0,
+        'current_office' => $office,
+    ]);
+    return (int) $statement->fetchColumn();
 }
 
 function valid_iso_date(mixed $value): bool

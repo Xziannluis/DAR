@@ -52,7 +52,7 @@ $adminPageDetails = [
         <select id="new-role" name="role" required>
           <option value="outgoing">Outgoing</option>
           <?php foreach (INCOMING_ACCOUNT_ROLES as $incomingRole => $office): ?>
-            <option value="<?= escape_html($incomingRole) ?>">Incoming — <?= escape_html($office) ?></option>
+            <option value="<?= escape_html($incomingRole) ?>"><?= escape_html(account_role_label($incomingRole)) ?></option>
           <?php endforeach; ?>
         </select>
       </div>

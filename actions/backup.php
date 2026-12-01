@@ -133,10 +133,16 @@ function download_outgoing_backup(PDO $database): never
              FROM incoming_images WHERE record_id = :record_id ORDER BY id'
         );
         $incomingRouteStatement = $database->prepare(
-            'SELECT r.from_office, r.to_office, r.routed_at, a.username AS routed_by
+            'SELECT r.from_office, r.to_office, r.action_taken, r.routed_at, a.username AS routed_by
              FROM incoming_routes r
              INNER JOIN accounts a ON a.id = r.account_id
              WHERE r.record_id = :record_id ORDER BY r.id'
+        );
+        $incomingCommentStatement = $database->prepare(
+            'SELECT c.comment_text, c.created_at, a.username AS commented_by
+             FROM incoming_comments c
+             INNER JOIN accounts a ON a.id = c.account_id
+             WHERE c.record_id = :record_id ORDER BY c.id'
         );
         foreach ($incomingRecordIds as $recordIdValue) {
             $incomingRecordStatement->execute(['id' => (int) $recordIdValue]);
@@ -156,12 +162,15 @@ function download_outgoing_backup(PDO $database): never
             }
             $incomingRouteStatement->execute(['record_id' => (int) $record['id']]);
             $routeHistory = $incomingRouteStatement->fetchAll(PDO::FETCH_ASSOC);
+            $incomingCommentStatement->execute(['record_id' => (int) $record['id']]);
+            $comments = $incomingCommentStatement->fetchAll(PDO::FETCH_ASSOC);
             unset($record['id'], $record['account_id'], $record['image_count']);
             $line = backup_json_line([
                 'type' => 'incoming_record',
                 'record' => $record + [
                     'attachments' => $attachments,
                     'route_history' => $routeHistory,
+                    'comments' => $comments,
                 ],
             ]);
             if (strlen($line) > MAX_OUTGOING_BACKUP_LINE_BYTES) {
@@ -374,6 +383,8 @@ function validate_incoming_backup_routes(array $record, array $incomingAccountId
             !is_array($route)
             || !is_string($route['from_office'] ?? null)
             || !is_string($route['to_office'] ?? null)
+            || !is_string($route['action_taken'] ?? '')
+            || strlen((string) ($route['action_taken'] ?? '')) > 2000
             || !is_string($route['routed_by'] ?? null)
             || !isset($incomingAccountIds[$route['routed_by']])
             || !is_string($route['routed_at'] ?? null)
@@ -396,6 +407,7 @@ function validate_incoming_backup_routes(array $record, array $incomingAccountId
         $validatedHistory[] = [
             'from_office' => $fromOffice,
             'to_office' => $toOffice,
+            'action_taken' => (string) ($route['action_taken'] ?? ''),
             'account_id' => $incomingAccountIds[$route['routed_by']],
             'routed_at' => $route['routed_at'],
         ];
@@ -407,10 +419,41 @@ function validate_incoming_backup_routes(array $record, array $incomingAccountId
     return $validatedHistory;
 }
 
+function validate_incoming_backup_comments(array $record, array $incomingAccountIds, int $recordIndex): array
+{
+    $comments = $record['comments'] ?? [];
+    if (!is_array($comments) || count($comments) > 10000) {
+        throw new RuntimeException('Incoming record ' . $recordIndex . ' has an invalid comment list.');
+    }
+
+    $validatedComments = [];
+    foreach ($comments as $comment) {
+        if (
+            !is_array($comment)
+            || !is_string($comment['comment_text'] ?? null)
+            || trim($comment['comment_text']) === ''
+            || strlen($comment['comment_text']) > 2000
+            || !is_string($comment['commented_by'] ?? null)
+            || !isset($incomingAccountIds[$comment['commented_by']])
+            || !is_string($comment['created_at'] ?? null)
+            || strtotime($comment['created_at']) === false
+        ) {
+            throw new RuntimeException('Incoming record ' . $recordIndex . ' has an invalid comment.');
+        }
+        $validatedComments[] = [
+            'comment_text' => trim($comment['comment_text']),
+            'account_id' => $incomingAccountIds[$comment['commented_by']],
+            'created_at' => $comment['created_at'],
+        ];
+    }
+    return $validatedComments;
+}
+
 function insert_incoming_backup_record(
     PDO $database,
     array $record,
     array $routeHistory,
+    array $comments,
     array $statements,
     finfo $mimeDetector
 ): bool {
@@ -483,8 +526,17 @@ function insert_incoming_backup_record(
             'record_id' => $recordId,
             'from_office' => $route['from_office'],
             'to_office' => $route['to_office'],
+            'action_taken' => $route['action_taken'],
             'account_id' => $route['account_id'],
             'routed_at' => $route['routed_at'],
+        ]);
+    }
+    foreach ($comments as $comment) {
+        $statements['incoming_comment']->execute([
+            'record_id' => $recordId,
+            'account_id' => $comment['account_id'],
+            'comment_text' => $comment['comment_text'],
+            'created_at' => $comment['created_at'],
         ]);
     }
     return true;
@@ -637,8 +689,12 @@ function import_outgoing_backup(PDO $database): never
              VALUES (:record_id, :original_name, :mime_type, :image_data, :created_at)'
         ),
         'incoming_route' => $database->prepare(
-            'INSERT INTO incoming_routes (record_id, from_office, to_office, account_id, routed_at)
-             VALUES (:record_id, :from_office, :to_office, :account_id, :routed_at)'
+            'INSERT INTO incoming_routes (record_id, from_office, to_office, action_taken, account_id, routed_at)
+             VALUES (:record_id, :from_office, :to_office, :action_taken, :account_id, :routed_at)'
+        ),
+        'incoming_comment' => $database->prepare(
+            'INSERT INTO incoming_comments (record_id, account_id, comment_text, created_at)
+             VALUES (:record_id, :account_id, :comment_text, :created_at)'
         ),
     ];
     $mimeDetector = new finfo(FILEINFO_MIME_TYPE);
@@ -683,11 +739,17 @@ function import_outgoing_backup(PDO $database): never
                     $incomingAccountIds,
                     $recordIndex
                 );
+                $comments = validate_incoming_backup_comments(
+                    $recordData,
+                    $incomingAccountIds,
+                    $recordIndex
+                );
                 $record['current_office'] = $recordData['current_office'];
                 if (insert_incoming_backup_record(
                     $database,
                     $record,
                     $routeHistory,
+                    $comments,
                     $statements,
                     $mimeDetector
                 )) {
