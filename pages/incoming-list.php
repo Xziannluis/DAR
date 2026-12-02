@@ -213,12 +213,12 @@ $incomingMonthNames = [
             <th scope="col">Date received</th>
             <th scope="col">Source / origin</th>
             <th scope="col">Subject</th>
-            <th scope="col">Current office</th>
             <?php if ($incomingView === 'logbook'): ?>
               <th scope="col">From</th>
               <th scope="col">To</th>
               <th scope="col">Action taken</th>
             <?php endif; ?>
+            <th scope="col">Current office</th>
             <th scope="col">Attachments</th>
             <?php if ($incomingView !== 'logbook'): ?>
               <th scope="col">Next action</th>
@@ -289,7 +289,6 @@ $incomingMonthNames = [
                       <td rowspan="<?= $activityRowCount ?>"><?= escape_html(date('M j, Y', strtotime((string) $entry['date_sent']))) ?></td>
                       <td rowspan="<?= $activityRowCount ?>"><?= escape_html($entry['source_origin']) ?></td>
                       <td rowspan="<?= $activityRowCount ?>"><?= escape_html($entry['subject_matter']) ?></td>
-                      <td rowspan="<?= $activityRowCount ?>"><span class="role-badge role-incoming"><?= escape_html($currentOffice) ?></span></td>
                     <?php endif; ?>
                     <td>
                       <?php if ($activity['type'] === 'route'): ?>
@@ -321,25 +320,10 @@ $incomingMonthNames = [
                       <?php else: ?>
                         No routing activity recorded.
                       <?php endif; ?>
-                      <?php if ($activityIndex === $activityRowCount - 1): ?>
-                        <details class="incoming-comment-compose">
-                          <summary>Add a comment</summary>
-                          <form class="incoming-comment-form" method="post">
-                            <input type="hidden" name="csrf_token" value="<?= escape_html(csrf_token()) ?>" />
-                            <input type="hidden" name="action" value="comment-on-incoming-record" />
-                            <input type="hidden" name="record_id" value="<?= $recordId ?>" />
-                            <input type="hidden" name="return_year" value="<?= (int) $incomingRecordYear ?>" />
-                            <input type="hidden" name="return_month" value="<?= $incomingMonth ?? '' ?>" />
-                            <input type="hidden" name="return_day" value="<?= $incomingDay ?? '' ?>" />
-                            <input type="hidden" name="return_book" value="<?= $incomingBook ?? '' ?>" />
-                            <input type="hidden" name="return_search" value="<?= escape_html($incomingSearch) ?>" />
-                            <label for="comment-<?= $recordId ?>">Your comment</label>
-                            <textarea id="comment-<?= $recordId ?>" name="comment_text" rows="2" maxlength="2000" required></textarea>
-                            <button class="secondary-button" type="submit">Post comment</button>
-                          </form>
-                        </details>
-                      <?php endif; ?>
                     </td>
+                    <?php if ($isFirstActivityRow): ?>
+                      <td rowspan="<?= $activityRowCount ?>"><span class="role-badge role-incoming"><?= escape_html($currentOffice) ?></span></td>
+                    <?php endif; ?>
                     <?php if ($isFirstActivityRow): ?>
                       <td rowspan="<?= $activityRowCount ?>">
                         <?php if ($entry['attachments'] !== []): ?>

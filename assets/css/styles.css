@@ -3070,6 +3070,42 @@ html[data-theme="dark"] body .record-action-delete {
     padding: 0 !important;
   }
 
+  body.print-record-mode .page-shell-dashboard {
+    display: block !important;
+    width: 100% !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+  }
+
+  body.print-record-mode .workspace-sidebar,
+  body.print-record-mode .mobile-brand-wrap {
+    display: none !important;
+  }
+
+  body.print-record-mode .page-shell-dashboard .login-panel {
+    min-height: 0 !important;
+    padding: 0 !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+  }
+
+  body.print-record-mode .page-shell-dashboard .dashboard-content {
+    width: 100% !important;
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+
+  body.print-record-mode .outgoing-records-section > :not(.outgoing-record-list),
+  body.print-record-mode .outgoing-record-list > .outgoing-record:not(.print-target) {
+    display: none !important;
+  }
+
   body.print-record-mode * {
     visibility: hidden !important;
   }
@@ -3081,10 +3117,11 @@ html[data-theme="dark"] body .record-action-delete {
 
   body.print-record-mode .outgoing-record.print-target {
     position: fixed !important;
-    top: 0 !important;
-    left: 0 !important;
+    top: 50% !important;
+    left: 50% !important;
+    transform: translate(-50%, -50%) !important;
     width: 100% !important;
-    max-width: none !important;
+    max-width: 190mm !important;
     margin: 0 !important;
     padding: 8mm !important;
     border: 1px solid #dfe7e4 !important;

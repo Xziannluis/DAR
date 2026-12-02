@@ -25,7 +25,7 @@ $incomingPageDetails = [
 <section class="dashboard-content outgoing-dashboard" aria-labelledby="incoming-title">
   <header class="dashboard-header">
     <div>
-      <span class="welcome-back"><?= escape_html($incomingOffice) ?> INCOMING</span>
+      <span class="welcome-back"><?= escape_html($incomingOffice) ?></span>
       <h1 id="incoming-title"><?= escape_html($incomingPageDetails['title']) ?></h1>
       <p><?= escape_html($incomingPageDetails['description']) ?></p>
     </div>
