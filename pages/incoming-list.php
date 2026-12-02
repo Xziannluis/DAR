@@ -152,7 +152,6 @@ $incomingMonthNames = [
             <header class="outgoing-record-heading">
               <div>
                 <h3 class="record-identifier">B<?= escape_html($entry['book_number']) ?> #<?= escape_html($entry['record_number']) ?>-<?= escape_html($entry['record_year']) ?></h3>
-                <span class="role-badge role-incoming"><?= escape_html($currentOffice) ?></span>
               </div>
               <div class="record-actions">
                 <?php if ($incomingOffice === 'Records Office'): ?>
@@ -172,8 +171,6 @@ $incomingMonthNames = [
                 <div><dt>Date received</dt><dd><?= escape_html(date('M j, Y', strtotime((string) $entry['date_sent']))) ?></dd></div>
               </div>
               <div class="record-subject"><dt>Subject matter</dt><dd><?= escape_html($entry['subject_matter']) ?></dd></div>
-              <div><dt>Released by</dt><dd><?= escape_html($entry['released_by']) ?></dd></div>
-              <div><dt>Remarks</dt><dd><?= escape_html($entry['remarks']) ?></dd></div>
             </dl>
             <div class="record-images">
               <span>Attachments</span>
@@ -203,8 +200,6 @@ $incomingMonthNames = [
               </form>
             <?php elseif ($nextOffices === []): ?>
               <p class="incoming-route-complete">Routing complete at <?= escape_html($currentOffice) ?>.</p>
-            <?php else: ?>
-              <p class="incoming-route-complete">Awaiting action from <?= escape_html($currentOffice) ?>.</p>
             <?php endif; ?>
           </article>
         <?php endforeach; ?>
@@ -237,137 +232,171 @@ $incomingMonthNames = [
               $currentOffice = (string) $entry['current_office'];
               $nextOffices = INCOMING_ROUTE_STEPS[$currentOffice] ?? [];
               $routeHistory = $entry['route_history'];
-              $latestRoute = $routeHistory === [] ? null : $routeHistory[count($routeHistory) - 1];
               $transferHistory = array_values(array_filter($routeHistory, static fn (array $route): bool => !(
                   $route['from_office'] === 'Records Office' && $route['to_office'] === 'Records Office'
               )));
-              $fromOffice = $latestRoute === null ? '—' : (string) $latestRoute['from_office'];
-              $toOffice = $latestRoute === null ? '—' : (string) $latestRoute['to_office'];
-              if ($fromOffice === $toOffice && $toOffice === 'Records Office') {
-                  $fromOffice = '—';
+              $activityRoutes = $transferHistory;
+              if ($activityRoutes === [] && $routeHistory !== []) {
+                  $lastRoute = $routeHistory[count($routeHistory) - 1];
+                  if ($lastRoute['from_office'] === $lastRoute['to_office'] && $lastRoute['to_office'] === 'Records Office') {
+                      $lastRoute['from_office'] = '—';
+                  }
+                  $activityRoutes[] = $lastRoute;
               }
+              $activityRows = [];
+              $activitySequence = 0;
+              foreach ($activityRoutes as $route) {
+                  $activityRows[] = [
+                      'type' => 'route',
+                      'timestamp' => (string) $route['routed_at'],
+                      'sequence' => $activitySequence++,
+                      'from_office' => (string) $route['from_office'],
+                      'to_office' => (string) $route['to_office'],
+                      'action_taken' => (string) $route['action_taken'],
+                  ];
+              }
+              foreach ($entry['comments'] as $comment) {
+                  $activityRows[] = [
+                      'type' => 'comment',
+                      'timestamp' => (string) $comment['created_at'],
+                      'sequence' => $activitySequence++,
+                      'comment_office' => incoming_account_office(['role' => $comment['commented_by_role']]) ?? 'Incoming office',
+                      'commented_by' => (string) $comment['commented_by'],
+                      'comment_text' => (string) $comment['comment_text'],
+                  ];
+              }
+              usort($activityRows, static function (array $left, array $right): int {
+                  $timestampOrder = strcmp($left['timestamp'], $right['timestamp']);
+                  return $timestampOrder !== 0 ? $timestampOrder : $left['sequence'] - $right['sequence'];
+              });
+              if ($activityRows === []) {
+                  $activityRows[] = ['type' => 'empty'];
+              }
+              $activityRowCount = count($activityRows);
               $canRoute = $incomingView !== 'logbook'
                   && $currentOffice === $incomingOffice
                   && $nextOffices !== [];
             ?>
-            <tr id="incoming-record-<?= $recordId ?>">
-              <td class="incoming-record-number">
-                <strong>B<?= escape_html($entry['book_number']) ?> #<?= escape_html($entry['record_number']) ?></strong>
-                <span><?= escape_html($entry['tdoc']) ?></span>
-              </td>
-              <td><?= escape_html(date('M j, Y', strtotime((string) $entry['date_sent']))) ?></td>
-              <td><?= escape_html($entry['source_origin']) ?></td>
-              <td><?= escape_html($entry['subject_matter']) ?></td>
-              <td><span class="role-badge role-incoming"><?= escape_html($currentOffice) ?></span></td>
               <?php if ($incomingView === 'logbook'): ?>
-                <td>
-                  <?php if ($transferHistory !== []): ?>
-                    <ol class="incoming-route-offices">
-                      <?php foreach ($transferHistory as $route): ?>
-                        <li>
-                          <?= escape_html($route['from_office']) ?>
-                          <small><?= escape_html(date('M j, Y g:i A', strtotime((string) $route['routed_at']))) ?></small>
-                        </li>
-                      <?php endforeach; ?>
-                    </ol>
-                  <?php else: ?>
-                    <?= escape_html($fromOffice) ?>
-                  <?php endif; ?>
-                </td>
-                <td>
-                  <?php if ($transferHistory !== []): ?>
-                    <ol class="incoming-route-offices">
-                      <?php foreach ($transferHistory as $route): ?>
-                        <li>
-                          <?= escape_html($route['to_office']) ?>
-                          <small><?= escape_html(date('M j, Y g:i A', strtotime((string) $route['routed_at']))) ?></small>
-                        </li>
-                      <?php endforeach; ?>
-                    </ol>
-                  <?php else: ?>
-                    <?= escape_html($toOffice) ?>
-                  <?php endif; ?>
-                </td>
-                <td class="incoming-action-cell">
-                  <div class="incoming-latest-action">
-                    <p><?= $latestRoute === null || trim((string) $latestRoute['action_taken']) === ''
-                        ? 'No routing action recorded.'
-                        : escape_html($latestRoute['action_taken']) ?></p>
-                  </div>
-                  <div class="incoming-comments">
-                    <div class="incoming-comments-heading">
-                      <strong>Comments</strong>
-                      <span><?= count($entry['comments']) ?></span>
-                    </div>
-                    <?php if ($entry['comments'] !== []): ?>
-                      <ol class="incoming-comment-list">
-                        <?php foreach ($entry['comments'] as $comment): ?>
-                          <li>
-                            <div class="incoming-comment-meta">
-                              <strong><?= escape_html(incoming_account_office(['role' => $comment['commented_by_role']]) ?? 'Incoming office') ?></strong>
-                              <small><?= escape_html($comment['commented_by']) ?> · <?= escape_html(date('M j, Y g:i A', strtotime((string) $comment['created_at']))) ?></small>
-                            </div>
-                            <p><?= escape_html($comment['comment_text']) ?></p>
-                          </li>
-                        <?php endforeach; ?>
-                      </ol>
-                    <?php else: ?>
-                      <p class="incoming-no-comments">No comments yet.</p>
+                <?php foreach ($activityRows as $activityIndex => $activity): ?>
+                  <?php $isFirstActivityRow = $activityIndex === 0; ?>
+                  <tr<?= $isFirstActivityRow ? ' id="incoming-record-' . $recordId . '"' : '' ?>>
+                    <?php if ($isFirstActivityRow): ?>
+                      <td class="incoming-record-number" rowspan="<?= $activityRowCount ?>">
+                        <strong>B<?= escape_html($entry['book_number']) ?> #<?= escape_html($entry['record_number']) ?></strong>
+                        <span><?= escape_html($entry['tdoc']) ?></span>
+                      </td>
+                      <td rowspan="<?= $activityRowCount ?>"><?= escape_html(date('M j, Y', strtotime((string) $entry['date_sent']))) ?></td>
+                      <td rowspan="<?= $activityRowCount ?>"><?= escape_html($entry['source_origin']) ?></td>
+                      <td rowspan="<?= $activityRowCount ?>"><?= escape_html($entry['subject_matter']) ?></td>
+                      <td rowspan="<?= $activityRowCount ?>"><span class="role-badge role-incoming"><?= escape_html($currentOffice) ?></span></td>
                     <?php endif; ?>
-                    <details class="incoming-comment-compose">
-                      <summary>Add a comment</summary>
-                      <form class="incoming-comment-form" method="post">
+                    <td>
+                      <?php if ($activity['type'] === 'route'): ?>
+                        <?= escape_html($activity['from_office']) ?>
+                        <small class="incoming-activity-time"><?= escape_html(date('M j, Y g:i A', strtotime($activity['timestamp']))) ?></small>
+                      <?php elseif ($activity['type'] === 'comment'): ?>
+                        <?= escape_html($activity['comment_office']) ?>
+                        <small class="incoming-activity-time"><?= escape_html(date('M j, Y g:i A', strtotime($activity['timestamp']))) ?></small>
+                      <?php else: ?>
+                        —
+                      <?php endif; ?>
+                    </td>
+                    <td>
+                      <?php if ($activity['type'] === 'route'): ?>
+                        <?= escape_html($activity['to_office']) ?>
+                        <small class="incoming-activity-time"><?= escape_html(date('M j, Y g:i A', strtotime($activity['timestamp']))) ?></small>
+                      <?php else: ?>
+                        —
+                      <?php endif; ?>
+                    </td>
+                    <td class="incoming-action-cell">
+                      <?php if ($activity['type'] === 'route'): ?>
+                        <p class="incoming-activity-action"><?= trim($activity['action_taken']) === ''
+                            ? 'No routing action recorded.'
+                            : escape_html($activity['action_taken']) ?></p>
+                      <?php elseif ($activity['type'] === 'comment'): ?>
+                        <small class="incoming-activity-time">By <?= escape_html($activity['commented_by']) ?></small>
+                        <p class="incoming-activity-comment"><?= escape_html($activity['comment_text']) ?></p>
+                      <?php else: ?>
+                        No routing activity recorded.
+                      <?php endif; ?>
+                      <?php if ($activityIndex === $activityRowCount - 1): ?>
+                        <details class="incoming-comment-compose">
+                          <summary>Add a comment</summary>
+                          <form class="incoming-comment-form" method="post">
+                            <input type="hidden" name="csrf_token" value="<?= escape_html(csrf_token()) ?>" />
+                            <input type="hidden" name="action" value="comment-on-incoming-record" />
+                            <input type="hidden" name="record_id" value="<?= $recordId ?>" />
+                            <input type="hidden" name="return_year" value="<?= (int) $incomingRecordYear ?>" />
+                            <input type="hidden" name="return_month" value="<?= $incomingMonth ?? '' ?>" />
+                            <input type="hidden" name="return_day" value="<?= $incomingDay ?? '' ?>" />
+                            <input type="hidden" name="return_book" value="<?= $incomingBook ?? '' ?>" />
+                            <input type="hidden" name="return_search" value="<?= escape_html($incomingSearch) ?>" />
+                            <label for="comment-<?= $recordId ?>">Your comment</label>
+                            <textarea id="comment-<?= $recordId ?>" name="comment_text" rows="2" maxlength="2000" required></textarea>
+                            <button class="secondary-button" type="submit">Post comment</button>
+                          </form>
+                        </details>
+                      <?php endif; ?>
+                    </td>
+                    <?php if ($isFirstActivityRow): ?>
+                      <td rowspan="<?= $activityRowCount ?>">
+                        <?php if ($entry['attachments'] !== []): ?>
+                          <?php foreach ($entry['attachments'] as $attachment): ?>
+                            <a class="incoming-attachment-link" href="incoming-image.php?id=<?= (int) $attachment['id'] ?>" target="_blank" rel="noopener"><?= escape_html($attachment['original_name']) ?></a>
+                          <?php endforeach; ?>
+                        <?php else: ?>
+                          No attachments
+                        <?php endif; ?>
+                      </td>
+                    <?php endif; ?>
+                  </tr>
+                <?php endforeach; ?>
+              <?php else: ?>
+                <tr id="incoming-record-<?= $recordId ?>">
+                  <td class="incoming-record-number">
+                    <strong>B<?= escape_html($entry['book_number']) ?> #<?= escape_html($entry['record_number']) ?></strong>
+                    <span><?= escape_html($entry['tdoc']) ?></span>
+                  </td>
+                  <td><?= escape_html(date('M j, Y', strtotime((string) $entry['date_sent']))) ?></td>
+                  <td><?= escape_html($entry['source_origin']) ?></td>
+                  <td><?= escape_html($entry['subject_matter']) ?></td>
+                  <td><span class="role-badge role-incoming"><?= escape_html($currentOffice) ?></span></td>
+                  <td>
+                    <?php if ($entry['attachments'] !== []): ?>
+                      <?php foreach ($entry['attachments'] as $attachment): ?>
+                        <a class="incoming-attachment-link" href="incoming-image.php?id=<?= (int) $attachment['id'] ?>" target="_blank" rel="noopener"><?= escape_html($attachment['original_name']) ?></a>
+                      <?php endforeach; ?>
+                    <?php else: ?>
+                      No attachments
+                    <?php endif; ?>
+                  </td>
+                  <td>
+                    <?php if ($canRoute): ?>
+                      <form class="incoming-route-form" method="post">
                         <input type="hidden" name="csrf_token" value="<?= escape_html(csrf_token()) ?>" />
-                        <input type="hidden" name="action" value="comment-on-incoming-record" />
+                        <input type="hidden" name="action" value="route-incoming-record" />
                         <input type="hidden" name="record_id" value="<?= $recordId ?>" />
-                        <input type="hidden" name="return_year" value="<?= (int) $incomingRecordYear ?>" />
-                        <input type="hidden" name="return_month" value="<?= $incomingMonth ?? '' ?>" />
-                        <input type="hidden" name="return_day" value="<?= $incomingDay ?? '' ?>" />
-                        <input type="hidden" name="return_book" value="<?= $incomingBook ?? '' ?>" />
-                        <input type="hidden" name="return_search" value="<?= escape_html($incomingSearch) ?>" />
-                        <label for="comment-<?= $recordId ?>">Your comment</label>
-                        <textarea id="comment-<?= $recordId ?>" name="comment_text" rows="2" maxlength="2000" required></textarea>
-                        <button class="secondary-button" type="submit">Post comment</button>
+                        <label for="next-office-<?= $recordId ?>">Route to</label>
+                        <select id="next-office-<?= $recordId ?>" name="next_office" required>
+                          <option value="">Choose office</option>
+                          <?php foreach ($nextOffices as $nextOffice): ?>
+                            <option value="<?= escape_html($nextOffice) ?>"><?= escape_html($nextOffice) ?></option>
+                          <?php endforeach; ?>
+                        </select>
+                        <label for="action-taken-<?= $recordId ?>">Action taken</label>
+                        <textarea id="action-taken-<?= $recordId ?>" name="action_taken" rows="2" maxlength="2000" required></textarea>
+                        <button class="secondary-button" type="submit">Route record</button>
                       </form>
-                    </details>
-                  </div>
-                </td>
+                    <?php elseif ($nextOffices === []): ?>
+                      Routing complete at <?= escape_html($currentOffice) ?>.
+                    <?php else: ?>
+                      Awaiting action from <?= escape_html($currentOffice) ?>.
+                    <?php endif; ?>
+                  </td>
+                </tr>
               <?php endif; ?>
-              <td>
-                <?php if ($entry['attachments'] !== []): ?>
-                  <?php foreach ($entry['attachments'] as $attachment): ?>
-                    <a class="incoming-attachment-link" href="incoming-image.php?id=<?= (int) $attachment['id'] ?>" target="_blank" rel="noopener"><?= escape_html($attachment['original_name']) ?></a>
-                  <?php endforeach; ?>
-                <?php else: ?>
-                  No attachments
-                <?php endif; ?>
-              </td>
-              <?php if ($incomingView !== 'logbook'): ?>
-                <td>
-                  <?php if ($canRoute): ?>
-                    <form class="incoming-route-form" method="post">
-                      <input type="hidden" name="csrf_token" value="<?= escape_html(csrf_token()) ?>" />
-                      <input type="hidden" name="action" value="route-incoming-record" />
-                      <input type="hidden" name="record_id" value="<?= $recordId ?>" />
-                      <label for="next-office-<?= $recordId ?>">Route to</label>
-                      <select id="next-office-<?= $recordId ?>" name="next_office" required>
-                        <option value="">Choose office</option>
-                        <?php foreach ($nextOffices as $nextOffice): ?>
-                          <option value="<?= escape_html($nextOffice) ?>"><?= escape_html($nextOffice) ?></option>
-                        <?php endforeach; ?>
-                      </select>
-                      <label for="action-taken-<?= $recordId ?>">Action taken</label>
-                      <textarea id="action-taken-<?= $recordId ?>" name="action_taken" rows="2" maxlength="2000" required></textarea>
-                      <button class="secondary-button" type="submit">Route record</button>
-                    </form>
-                  <?php elseif ($nextOffices === []): ?>
-                    Routing complete at <?= escape_html($currentOffice) ?>.
-                  <?php else: ?>
-                    Awaiting action from <?= escape_html($currentOffice) ?>.
-                  <?php endif; ?>
-                </td>
-              <?php endif; ?>
-            </tr>
           <?php endforeach; ?>
         </tbody>
       </table>

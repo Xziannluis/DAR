@@ -114,18 +114,6 @@ $locationValue = isset($locationLabels[$storedLocationType]) && $storedLocationD
         <input id="edit-incoming-date-received" name="date_sent" type="date" value="<?= escape_html($incomingEditingEntry['date_sent']) ?>" required />
       </div>
     </div>
-    <div class="form-field">
-      <label for="edit-incoming-action-unit">Action unit</label>
-      <input id="edit-incoming-action-unit" name="action_unit" type="text" maxlength="200" value="<?= escape_html($incomingEditingEntry['action_unit'] ?? '') ?>" />
-    </div>
-    <div class="form-field">
-      <label for="edit-incoming-released-by">Released by</label>
-      <input id="edit-incoming-released-by" name="released_by" type="text" maxlength="200" value="<?= escape_html($incomingEditingEntry['released_by'] ?? '') ?>" />
-    </div>
-    <div class="form-field outgoing-field-wide">
-      <label for="edit-incoming-remarks">Remarks</label>
-      <input id="edit-incoming-remarks" name="remarks" type="text" maxlength="2000" value="<?= escape_html($incomingEditingEntry['remarks'] ?? '') ?>" />
-    </div>
     <div class="form-field outgoing-field-wide">
       <label for="edit-incoming-subject-matter">Subject matter</label>
       <textarea id="edit-incoming-subject-matter" name="subject_matter" rows="3" maxlength="2000" required><?= escape_html($incomingEditingEntry['subject_matter']) ?></textarea>

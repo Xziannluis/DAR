@@ -429,7 +429,19 @@ function list_incoming_records(PDO $database, string $office, bool $showAll = fa
     $statement = $database->prepare(
         'SELECT r.*
          FROM incoming_records r
-         WHERE (:show_all = 1 OR r.current_office = :current_office)
+         WHERE (
+             :show_all = 1
+             OR r.current_office = :current_office
+             OR EXISTS (
+                 SELECT 1
+                 FROM incoming_routes history
+                 WHERE history.record_id = r.id
+                   AND (
+                       history.from_office = :route_from_office
+                       OR history.to_office = :route_to_office
+                   )
+             )
+         )
            AND (:filter_year IS NULL OR r.record_year = :record_year)
          ORDER BY r.created_at DESC, r.id DESC
          LIMIT 100'
@@ -437,6 +449,8 @@ function list_incoming_records(PDO $database, string $office, bool $showAll = fa
     $statement->execute([
         'show_all' => $showAll || $office === 'Records Office' ? 1 : 0,
         'current_office' => $office,
+        'route_from_office' => $office,
+        'route_to_office' => $office,
         'filter_year' => $year,
         'record_year' => $year,
     ]);
@@ -516,15 +530,29 @@ function find_incoming_record(PDO $database, int $recordId, int $year): ?array
 function list_incoming_years(PDO $database, string $office, bool $showAll = false): array
 {
     $statement = $database->prepare(
-        'SELECT record_year, COUNT(*) AS record_count
-         FROM incoming_records
-         WHERE (:show_all = 1 OR current_office = :current_office)
-         GROUP BY record_year
-         ORDER BY record_year DESC'
+        'SELECT r.record_year, COUNT(*) AS record_count
+         FROM incoming_records r
+         WHERE (
+             :show_all = 1
+             OR r.current_office = :current_office
+             OR EXISTS (
+                 SELECT 1
+                 FROM incoming_routes history
+                 WHERE history.record_id = r.id
+                   AND (
+                       history.from_office = :route_from_office
+                       OR history.to_office = :route_to_office
+                   )
+             )
+         )
+         GROUP BY r.record_year
+         ORDER BY r.record_year DESC'
     );
     $statement->execute([
         'show_all' => $showAll || $office === 'Records Office' ? 1 : 0,
         'current_office' => $office,
+        'route_from_office' => $office,
+        'route_to_office' => $office,
     ]);
     return $statement->fetchAll(PDO::FETCH_ASSOC);
 }

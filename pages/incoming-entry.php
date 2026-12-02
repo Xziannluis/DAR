@@ -69,18 +69,6 @@
         <input id="incoming-date-received" name="date_sent" type="date" required />
       </div>
     </div>
-    <div class="form-field">
-      <label for="incoming-action-unit">Action unit</label>
-      <input id="incoming-action-unit" name="action_unit" type="text" maxlength="200" />
-    </div>
-    <div class="form-field">
-      <label for="incoming-released-by">Released by</label>
-      <input id="incoming-released-by" name="released_by" type="text" maxlength="200" />
-    </div>
-    <div class="form-field outgoing-field-wide">
-      <label for="incoming-remarks">Remarks</label>
-      <input id="incoming-remarks" name="remarks" type="text" maxlength="2000" />
-    </div>
     <div class="form-field outgoing-field-wide">
       <label for="incoming-subject-matter">Subject matters</label>
       <textarea id="incoming-subject-matter" name="subject_matter" rows="3" maxlength="2000" required></textarea>

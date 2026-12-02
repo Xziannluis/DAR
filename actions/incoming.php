@@ -209,9 +209,6 @@ function update_incoming_record(PDO $database, array $account): never
                  addressee = :addressee,
                  date_sent = :date_sent,
                  subject_matter = :subject_matter,
-                 action_unit = :action_unit,
-                 remarks = :remarks,
-                 released_by = :released_by,
                  letter_date = :letter_date
              WHERE id = :id AND record_year = :return_year'
         );
@@ -228,9 +225,6 @@ function update_incoming_record(PDO $database, array $account): never
             'addressee' => $record['addressee'],
             'date_sent' => $record['date_sent'],
             'subject_matter' => $record['subject_matter'],
-            'action_unit' => $record['action_unit'],
-            'remarks' => $record['remarks'],
-            'released_by' => $record['released_by'],
             'letter_date' => $record['letter_date'],
             'id' => $recordId,
             'return_year' => $returnYear,

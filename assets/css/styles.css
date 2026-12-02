@@ -2085,6 +2085,20 @@ html:not([data-theme="dark"]) .logbook-table td {
   min-width: 230px;
 }
 
+.incoming-activity-time {
+  display: block;
+  margin-top: 3px;
+  color: #899499;
+  font-size: 9px;
+}
+
+.incoming-activity-action,
+.incoming-activity-comment {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .incoming-latest-action {
   padding: 9px;
   border-left: 3px solid #3b8068;

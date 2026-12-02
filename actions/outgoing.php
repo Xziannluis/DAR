@@ -98,6 +98,9 @@ function validate_outgoing_record_input(string $returnQuery): array
     $invalidField = null;
     foreach ($fieldRules as $fieldName => [$label, $maximumLength]) {
         $value = $_POST[$fieldName] ?? null;
+        if (in_array($fieldName, ['action_unit', 'remarks', 'released_by'], true) && $value === null) {
+            $value = '';
+        }
         if (!is_string($value) || strlen(trim($value)) > $maximumLength
             || !in_array($fieldName, ['action_unit', 'remarks', 'released_by'], true) && trim($value) === '') {
             $invalidField = $label;
