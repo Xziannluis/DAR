@@ -13,7 +13,7 @@
       </select>
     </div>
     <div class="form-field">
-      <label for="incoming-record-number">Record number</label>
+      <label for="incoming-record-number">Doc. Control No.</label>
       <input id="incoming-record-number" name="record_number" type="text" maxlength="100" required />
     </div>
     <div class="form-field">

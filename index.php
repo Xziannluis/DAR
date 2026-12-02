@@ -132,6 +132,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         save_incoming_record($database, $account);
     }
 
+    if ($action === 'update-incoming-record') {
+        if ($account === null || $incomingOffice !== 'Records Office') {
+            flash_message('Only the Records Office account can update incoming records.');
+            redirect_to();
+        }
+        update_incoming_record($database, $account);
+    }
+
     if ($action === 'route-incoming-record') {
         if ($account === null || $incomingOffice === null) {
             flash_message('Sign in with an incoming office account to route incoming records.');
@@ -331,15 +339,39 @@ $incomingRecordYear = in_array($incomingView, ['list', 'logbook'], true)
     && $requestedIncomingYear <= (int) date('Y') + OUTGOING_YEAR_RANGE
         ? $requestedIncomingYear
         : null;
+$requestedIncomingEditId = filter_var($_GET['edit'] ?? null, FILTER_VALIDATE_INT);
+$incomingEditId = $incomingOffice === 'Records Office'
+    && $incomingView === 'list'
+    && $incomingRecordYear !== null
+    && $requestedIncomingEditId !== false
+    && $requestedIncomingEditId !== null
+    && $requestedIncomingEditId > 0
+        ? $requestedIncomingEditId
+        : null;
+$requestedIncomingMonth = filter_var($_GET['incoming_month'] ?? null, FILTER_VALIDATE_INT);
+$incomingMonth = $incomingRecordYear !== null
+    && $requestedIncomingMonth !== false
+    && $requestedIncomingMonth !== null
+    && $requestedIncomingMonth >= 1
+    && $requestedIncomingMonth <= 12
+        ? $requestedIncomingMonth
+        : null;
+$requestedIncomingDay = filter_var($_GET['incoming_day'] ?? null, FILTER_VALIDATE_INT);
+$incomingDay = $incomingRecordYear !== null
+    && $requestedIncomingDay !== false
+    && $requestedIncomingDay !== null
+    && $requestedIncomingDay >= 1
+    && $requestedIncomingDay <= 31
+        ? $requestedIncomingDay
+        : null;
 $incomingYears = $incomingOffice !== null
     && in_array($incomingView, ['list', 'logbook'], true)
     && $incomingRecordYear === null
         ? list_incoming_years($database, $incomingOffice, $incomingView === 'logbook')
         : [];
-$incomingRecords = $incomingOffice !== null && (
-    $incomingView === 'dashboard'
-    || (in_array($incomingView, ['list', 'logbook'], true) && $incomingRecordYear !== null)
-)
+$incomingRecords = $incomingOffice !== null
+    && ($incomingView === 'dashboard'
+        || in_array($incomingView, ['list', 'logbook'], true) && $incomingRecordYear !== null)
     ? list_incoming_records(
         $database,
         $incomingOffice,
@@ -347,9 +379,19 @@ $incomingRecords = $incomingOffice !== null && (
         $incomingRecordYear
     )
     : [];
+$incomingEditingEntry = $incomingEditId !== null && $incomingRecordYear !== null
+    ? find_incoming_record($database, $incomingEditId, $incomingRecordYear)
+    : null;
 if (in_array($incomingView, ['list', 'logbook'], true) && $incomingRecordYear !== null) {
-    $incomingRecords = array_values(array_filter($incomingRecords, static function (array $record) use ($incomingDate, $incomingBook, $incomingSearch): bool {
+    $incomingRecords = array_values(array_filter($incomingRecords, static function (array $record) use ($incomingDate, $incomingMonth, $incomingDay, $incomingBook, $incomingSearch): bool {
         if ($incomingDate !== '' && ($record['date_sent'] ?? '') !== $incomingDate) {
+            return false;
+        }
+        $receivedDate = (string) ($record['date_sent'] ?? '');
+        if ($incomingMonth !== null && (int) substr($receivedDate, 5, 2) !== $incomingMonth) {
+            return false;
+        }
+        if ($incomingDay !== null && (int) substr($receivedDate, 8, 2) !== $incomingDay) {
             return false;
         }
         if ($incomingBook !== null && (int) ($record['book_number'] ?? 0) !== $incomingBook) {

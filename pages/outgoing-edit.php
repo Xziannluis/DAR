@@ -51,7 +51,7 @@ $locationValue = isset($locationLabels[$storedLocationType]) && $storedLocationD
       </select>
     </div>
     <div class="form-field">
-      <label for="edit-record-number">Record number</label>
+      <label for="edit-record-number">Doc. Control No.</label>
       <input id="edit-record-number" name="record_number" type="text" maxlength="100" value="<?= escape_html($outgoingEditingEntry['record_number']) ?>" required />
     </div>
     <div class="form-field">

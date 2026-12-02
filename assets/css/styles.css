@@ -2067,6 +2067,14 @@ html:not([data-theme="dark"]) .logbook-table td {
   white-space: nowrap;
 }
 
+.incoming-route-offices li small {
+  display: block;
+  padding-left: 1.2em;
+  color: #899499;
+  font-size: 9px;
+  font-weight: 400;
+}
+
 .incoming-route-offices li::before {
   content: "→ ";
   color: #3b8068;
@@ -2077,26 +2085,73 @@ html:not([data-theme="dark"]) .logbook-table td {
   min-width: 230px;
 }
 
-.incoming-action-cell > p {
-  margin: 4px 0 10px;
+.incoming-latest-action {
+  padding: 9px;
+  border-left: 3px solid #3b8068;
+  border-radius: 4px;
+  background: #f2f7f4;
+}
+
+.incoming-latest-action p {
+  margin: 0;
+  color: #34474d;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.incoming-comments {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid #edf0ef;
+}
+
+.incoming-comments-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #52636a;
+  font-size: 11px;
+}
+
+.incoming-comments-heading span {
+  color: #899499;
+  font-size: 10px;
 }
 
 .incoming-comment-list {
-  max-height: 220px;
-  margin: 6px 0 12px;
-  padding-left: 18px;
+  max-height: 180px;
+  margin: 8px 0 0;
+  padding: 0;
   overflow-y: auto;
+  list-style: none;
 }
 
 .incoming-comment-list li {
-  margin-bottom: 10px;
+  margin-bottom: 8px;
+  padding: 8px;
+  border: 1px solid #e6ece9;
+  border-radius: 6px;
+  background: #fbfcfb;
 }
 
 .incoming-comment-list p {
-  margin: 0 0 3px;
+  margin: 0 0 4px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.incoming-comment-meta {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-bottom: 4px;
+}
+
+.incoming-comment-meta strong {
+  color: #347b62;
+  font-size: 10px;
+  font-weight: 700;
 }
 
 .incoming-comment-list small {
@@ -2104,13 +2159,41 @@ html:not([data-theme="dark"]) .logbook-table td {
   font-size: 10px;
 }
 
+.incoming-no-comments {
+  margin: 8px 0 0;
+  color: #899499;
+  font-size: 10px;
+}
+
+.incoming-comment-compose {
+  margin-top: 8px;
+}
+
+.incoming-comment-compose summary {
+  padding: 8px;
+  border: 1px dashed #cbd9d1;
+  border-radius: 6px;
+  color: #347b62;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style-position: inside;
+}
+
+.incoming-comment-compose[open] summary {
+  border-radius: 6px 6px 0 0;
+}
+
 .incoming-comment-form {
   display: grid;
-  min-width: 210px;
+  min-width: 0;
   gap: 6px;
-  margin-top: 12px;
-  padding-top: 10px;
-  border-top: 1px solid #edf0ef;
+  margin: 0;
+  padding: 9px;
+  border: 1px solid #e6ece9;
+  border-top: 0;
+  border-radius: 0 0 6px 6px;
+  background: #fbfcfb;
 }
 
 .incoming-comment-form label {
@@ -2120,6 +2203,7 @@ html:not([data-theme="dark"]) .logbook-table td {
 }
 
 .incoming-comment-form textarea {
+  box-sizing: border-box;
   width: 100%;
   min-width: 160px;
   padding: 8px 10px;
@@ -2856,6 +2940,40 @@ html[data-theme="dark"] .incoming-route-form textarea {
   color: #e1f2e8;
 }
 
+html[data-theme="dark"] .incoming-latest-action,
+html[data-theme="dark"] .incoming-comment-list li,
+html[data-theme="dark"] .incoming-comment-form {
+  border-color: #43564f;
+  background: #1b2a27;
+}
+
+html[data-theme="dark"] .incoming-comments-heading,
+html[data-theme="dark"] .incoming-comment-compose summary {
+  color: #b9e5d1;
+}
+
+html[data-theme="dark"] .incoming-latest-action p {
+  color: #dce7e2;
+}
+
+html[data-theme="dark"] .incoming-comment-compose summary {
+  border-color: #50685e;
+}
+
+html[data-theme="dark"] .incoming-comment-form label,
+html[data-theme="dark"] .incoming-comment-meta strong,
+html[data-theme="dark"] .incoming-comment-list small,
+html[data-theme="dark"] .incoming-no-comments,
+html[data-theme="dark"] .incoming-comments-heading span {
+  color: #b6ccc0;
+}
+
+html[data-theme="dark"] .incoming-comment-form textarea {
+  border-color: #50685e;
+  background: #1b2b27;
+  color: #e1f2e8;
+}
+
 html[data-theme="dark"] .logbook-table caption {
   background: #1b2a27;
   color: #edf4f1;
@@ -2954,13 +3072,23 @@ html[data-theme="dark"] body .record-action-delete {
     width: 100% !important;
     max-width: none !important;
     margin: 0 !important;
-    padding: 12mm !important;
+    padding: 8mm !important;
     border: 1px solid #dfe7e4 !important;
     border-radius: 0 !important;
     box-shadow: none !important;
     box-sizing: border-box !important;
     background: #fff !important;
-    break-inside: avoid;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  body.print-record-mode .outgoing-record.print-target .record-details {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px 16px !important;
+  }
+
+  body.print-record-mode .outgoing-record.print-target .record-details .record-subject {
+    grid-column: 1 / -1 !important;
   }
 
   body.print-record-mode .outgoing-record.print-target .record-actions {

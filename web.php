@@ -470,7 +470,7 @@ function list_incoming_records(PDO $database, string $office, bool $showAll = fa
         $imagesByRecord[(int) $image['record_id']][] = $image;
     }
     $commentStatement = $database->prepare(
-        'SELECT c.record_id, c.comment_text, c.created_at, a.username AS commented_by
+        'SELECT c.record_id, c.comment_text, c.created_at, a.username AS commented_by, a.role AS commented_by_role
          FROM incoming_comments c
          INNER JOIN accounts a ON a.id = c.account_id
          WHERE c.record_id IN (' . $placeholders . ')
@@ -489,6 +489,28 @@ function list_incoming_records(PDO $database, string $office, bool $showAll = fa
     }
     unset($record);
     return $records;
+}
+
+function find_incoming_record(PDO $database, int $recordId, int $year): ?array
+{
+    $statement = $database->prepare(
+        'SELECT * FROM incoming_records WHERE id = :id AND record_year = :record_year LIMIT 1'
+    );
+    $statement->execute([
+        'id' => $recordId,
+        'record_year' => $year,
+    ]);
+    $record = $statement->fetch(PDO::FETCH_ASSOC);
+    if (!is_array($record)) {
+        return null;
+    }
+
+    $imageStatement = $database->prepare(
+        'SELECT id, original_name FROM incoming_images WHERE record_id = :record_id ORDER BY id'
+    );
+    $imageStatement->execute(['record_id' => $recordId]);
+    $record['attachments'] = $imageStatement->fetchAll(PDO::FETCH_ASSOC);
+    return $record;
 }
 
 function list_incoming_years(PDO $database, string $office, bool $showAll = false): array

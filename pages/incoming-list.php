@@ -6,7 +6,13 @@ $incomingMonthNames = [
 ];
 ?>
 <section class="outgoing-records-section" aria-labelledby="incoming-records-title">
-  <?php if (in_array($incomingView, ['list', 'logbook'], true) && $incomingRecordYear === null): ?>
+  <?php if ($incomingEditId !== null): ?>
+    <?php if ($incomingEditingEntry === null): ?>
+      <p class="empty-records">That incoming record could not be found.</p>
+    <?php else: ?>
+      <?php require __DIR__ . '/incoming-edit.php'; ?>
+    <?php endif; ?>
+  <?php elseif (in_array($incomingView, ['list', 'logbook'], true) && $incomingRecordYear === null): ?>
     <div class="list-heading">
       <h2 id="incoming-records-title">Records by year</h2>
       <span><?= count($incomingYears) ?> <?= count($incomingYears) === 1 ? 'year' : 'years' ?></span>
@@ -72,7 +78,7 @@ $incomingMonthNames = [
       </label>
       <label class="record-filter-field">
         <span>Search documents</span>
-        <input class="record-search-input" type="search" name="incoming_search" maxlength="100" value="<?= escape_html($incomingSearch) ?>" placeholder="Keywords, record no., source, subject..." />
+        <input class="record-search-input" type="search" name="incoming_search" maxlength="100" value="<?= escape_html($incomingSearch) ?>" placeholder="Keywords, Doc. Control No., source, subject..." />
       </label>
       <?php if ($incomingMonth !== null || $incomingDay !== null || $incomingBook !== null || $incomingSearch !== ''): ?>
         <a class="secondary-button" href="index.php?incoming_view=<?= escape_html($incomingView) ?>&amp;year=<?= (int) $incomingRecordYear ?>">Clear</a>
@@ -88,6 +94,15 @@ $incomingMonthNames = [
         <?php foreach ($incomingRecords as $entry): ?>
           <?php
             $recordId = (int) $entry['id'];
+            $editUrl = 'index.php?' . incoming_list_return_query(
+                $incomingView,
+                $incomingRecordYear,
+                $incomingMonth,
+                $incomingDay,
+                $incomingBook,
+                $incomingSearch,
+                $recordId
+            );
             $currentOffice = (string) $entry['current_office'];
             $nextOffices = INCOMING_ROUTE_STEPS[$currentOffice] ?? [];
             $canRoute = $currentOffice === $incomingOffice && $nextOffices !== [];
@@ -126,9 +141,10 @@ $incomingMonthNames = [
                     if (trim((string) ($methodDetails['receiver_name'] ?? '')) !== '') {
                         $detailParts[] = 'Received by: ' . trim((string) $methodDetails['receiver_name']);
                     }
-                    $receivedVia[] = $methodLabel . ($detailParts === [] ? '' : ' — ' . implode('; ', $detailParts));
+                    $receivedVia[] = implode("\n", array_merge([$methodLabel], $detailParts));
                 } else {
-                    $receivedVia[] = $methodLabel . (trim((string) $methodDetails) === '' ? '' : ': ' . trim((string) $methodDetails));
+                    $details = trim((string) $methodDetails);
+                    $receivedVia[] = $methodLabel . ($details === '' ? '' : "\n" . $details);
                 }
             }
           ?>
@@ -139,13 +155,16 @@ $incomingMonthNames = [
                 <span class="role-badge role-incoming"><?= escape_html($currentOffice) ?></span>
               </div>
               <div class="record-actions">
+                <?php if ($incomingOffice === 'Records Office'): ?>
+                  <a class="record-action-edit" href="<?= escape_html($editUrl) ?>">Edit</a>
+                <?php endif; ?>
                 <button class="record-action-print" type="button" data-print-record>Print</button>
               </div>
             </header>
             <dl class="record-details">
               <div><dt>Source / origin</dt><dd><?= escape_html($entry['source_origin']) ?></dd></div>
               <div><dt>Pages / folder / binder</dt><dd><?= escape_html($locationDisplay) ?></dd></div>
-              <div><dt>Delivered through</dt><dd><?= $receivedVia === [] ? 'Not recorded' : escape_html(implode(' · ', $receivedVia)) ?></dd></div>
+              <div><dt>Delivered through</dt><dd><?= $receivedVia === [] ? 'Not recorded' : nl2br(escape_html(implode("\n", $receivedVia)), false) ?></dd></div>
               <div><dt>Type of documents</dt><dd><?= escape_html($entry['tdoc']) ?></dd></div>
               <div><dt>Addressee</dt><dd><?= escape_html($entry['addressee']) ?></dd></div>
               <div class="record-date-group">
@@ -153,7 +172,6 @@ $incomingMonthNames = [
                 <div><dt>Date received</dt><dd><?= escape_html(date('M j, Y', strtotime((string) $entry['date_sent']))) ?></dd></div>
               </div>
               <div class="record-subject"><dt>Subject matter</dt><dd><?= escape_html($entry['subject_matter']) ?></dd></div>
-              <div><dt>Action unit</dt><dd><?= escape_html($entry['action_unit']) ?></dd></div>
               <div><dt>Released by</dt><dd><?= escape_html($entry['released_by']) ?></dd></div>
               <div><dt>Remarks</dt><dd><?= escape_html($entry['remarks']) ?></dd></div>
             </dl>
@@ -196,7 +214,7 @@ $incomingMonthNames = [
       <table class="logbook-table incoming-table">
         <thead>
           <tr>
-            <th scope="col">Record no.</th>
+            <th scope="col">Doc. Control No.</th>
             <th scope="col">Date received</th>
             <th scope="col">Source / origin</th>
             <th scope="col">Subject</th>
@@ -232,7 +250,7 @@ $incomingMonthNames = [
                   && $currentOffice === $incomingOffice
                   && $nextOffices !== [];
             ?>
-            <tr>
+            <tr id="incoming-record-<?= $recordId ?>">
               <td class="incoming-record-number">
                 <strong>B<?= escape_html($entry['book_number']) ?> #<?= escape_html($entry['record_number']) ?></strong>
                 <span><?= escape_html($entry['tdoc']) ?></span>
@@ -246,7 +264,10 @@ $incomingMonthNames = [
                   <?php if ($transferHistory !== []): ?>
                     <ol class="incoming-route-offices">
                       <?php foreach ($transferHistory as $route): ?>
-                        <li><?= escape_html($route['from_office']) ?></li>
+                        <li>
+                          <?= escape_html($route['from_office']) ?>
+                          <small><?= escape_html(date('M j, Y g:i A', strtotime((string) $route['routed_at']))) ?></small>
+                        </li>
                       <?php endforeach; ?>
                     </ol>
                   <?php else: ?>
@@ -257,7 +278,10 @@ $incomingMonthNames = [
                   <?php if ($transferHistory !== []): ?>
                     <ol class="incoming-route-offices">
                       <?php foreach ($transferHistory as $route): ?>
-                        <li><?= escape_html($route['to_office']) ?></li>
+                        <li>
+                          <?= escape_html($route['to_office']) ?>
+                          <small><?= escape_html(date('M j, Y g:i A', strtotime((string) $route['routed_at']))) ?></small>
+                        </li>
                       <?php endforeach; ?>
                     </ol>
                   <?php else: ?>
@@ -265,31 +289,48 @@ $incomingMonthNames = [
                   <?php endif; ?>
                 </td>
                 <td class="incoming-action-cell">
-                <?php if ($latestRoute === null || trim((string) $latestRoute['action_taken']) === ''): ?>
-                  <span>No routing action recorded</span>
-                <?php else: ?>
-                  <strong>Latest routing action</strong>
-                  <p><?= escape_html($latestRoute['action_taken']) ?></p>
-                <?php endif; ?>
-                <?php if ($entry['comments'] !== []): ?>
-                  <strong>Comments</strong>
-                  <ol class="incoming-comment-list">
-                    <?php foreach ($entry['comments'] as $comment): ?>
-                      <li>
-                        <p><?= escape_html($comment['comment_text']) ?></p>
-                        <small><?= escape_html($comment['commented_by']) ?> · <?= escape_html(date('M j, Y g:i A', strtotime((string) $comment['created_at']))) ?></small>
-                      </li>
-                    <?php endforeach; ?>
-                  </ol>
-                <?php endif; ?>
-                  <form class="incoming-comment-form" method="post">
-                    <input type="hidden" name="csrf_token" value="<?= escape_html(csrf_token()) ?>" />
-                    <input type="hidden" name="action" value="comment-on-incoming-record" />
-                    <input type="hidden" name="record_id" value="<?= $recordId ?>" />
-                    <label for="comment-<?= $recordId ?>">Add a comment</label>
-                    <textarea id="comment-<?= $recordId ?>" name="comment_text" rows="2" maxlength="2000" required></textarea>
-                    <button class="secondary-button" type="submit">Post comment</button>
-                  </form>
+                  <div class="incoming-latest-action">
+                    <p><?= $latestRoute === null || trim((string) $latestRoute['action_taken']) === ''
+                        ? 'No routing action recorded.'
+                        : escape_html($latestRoute['action_taken']) ?></p>
+                  </div>
+                  <div class="incoming-comments">
+                    <div class="incoming-comments-heading">
+                      <strong>Comments</strong>
+                      <span><?= count($entry['comments']) ?></span>
+                    </div>
+                    <?php if ($entry['comments'] !== []): ?>
+                      <ol class="incoming-comment-list">
+                        <?php foreach ($entry['comments'] as $comment): ?>
+                          <li>
+                            <div class="incoming-comment-meta">
+                              <strong><?= escape_html(incoming_account_office(['role' => $comment['commented_by_role']]) ?? 'Incoming office') ?></strong>
+                              <small><?= escape_html($comment['commented_by']) ?> · <?= escape_html(date('M j, Y g:i A', strtotime((string) $comment['created_at']))) ?></small>
+                            </div>
+                            <p><?= escape_html($comment['comment_text']) ?></p>
+                          </li>
+                        <?php endforeach; ?>
+                      </ol>
+                    <?php else: ?>
+                      <p class="incoming-no-comments">No comments yet.</p>
+                    <?php endif; ?>
+                    <details class="incoming-comment-compose">
+                      <summary>Add a comment</summary>
+                      <form class="incoming-comment-form" method="post">
+                        <input type="hidden" name="csrf_token" value="<?= escape_html(csrf_token()) ?>" />
+                        <input type="hidden" name="action" value="comment-on-incoming-record" />
+                        <input type="hidden" name="record_id" value="<?= $recordId ?>" />
+                        <input type="hidden" name="return_year" value="<?= (int) $incomingRecordYear ?>" />
+                        <input type="hidden" name="return_month" value="<?= $incomingMonth ?? '' ?>" />
+                        <input type="hidden" name="return_day" value="<?= $incomingDay ?? '' ?>" />
+                        <input type="hidden" name="return_book" value="<?= $incomingBook ?? '' ?>" />
+                        <input type="hidden" name="return_search" value="<?= escape_html($incomingSearch) ?>" />
+                        <label for="comment-<?= $recordId ?>">Your comment</label>
+                        <textarea id="comment-<?= $recordId ?>" name="comment_text" rows="2" maxlength="2000" required></textarea>
+                        <button class="secondary-button" type="submit">Post comment</button>
+                      </form>
+                    </details>
+                  </div>
                 </td>
               <?php endif; ?>
               <td>
