@@ -8,7 +8,9 @@ $returnQuery = incoming_list_return_query(
     $incomingMonth,
     $incomingDay,
     $incomingBook,
-    $incomingSearch
+    $incomingSearch,
+    null,
+    $incomingPriority
 );
 $returnUrl = 'index.php?' . $returnQuery;
 $deliveryLabels = [
@@ -46,6 +48,7 @@ $locationValue = isset($locationLabels[$storedLocationType]) && $storedLocationD
   <input type="hidden" name="return_day" value="<?= $incomingDay ?? '' ?>" />
   <input type="hidden" name="return_book" value="<?= $incomingBook ?? '' ?>" />
   <input type="hidden" name="return_search" value="<?= escape_html($incomingSearch) ?>" />
+  <input type="hidden" name="return_priority" value="<?= escape_html($incomingPriority) ?>" />
   <div class="outgoing-fields">
     <div class="form-field">
       <label for="edit-incoming-book-number">Select book</label>
@@ -70,6 +73,14 @@ $locationValue = isset($locationLabels[$storedLocationType]) && $storedLocationD
     <div class="form-field">
       <label for="edit-incoming-source-origin">Source / origin</label>
       <input id="edit-incoming-source-origin" name="source_origin" type="text" maxlength="200" value="<?= escape_html($incomingEditingEntry['source_origin']) ?>" required />
+    </div>
+    <div class="form-field">
+      <label for="edit-incoming-priority">Priority / confidentiality</label>
+      <select id="edit-incoming-priority" name="priority" required>
+        <?php foreach (RECORD_PRIORITIES as $priorityValue => $priorityLabel): ?>
+          <option value="<?= escape_html($priorityValue) ?>"<?= ($incomingEditingEntry['priority'] ?? 'not_urgent') === $priorityValue ? ' selected' : '' ?>><?= escape_html($priorityLabel) ?></option>
+        <?php endforeach; ?>
+      </select>
     </div>
     <div class="form-field">
       <label for="edit-incoming-location">Pages / folder / binder</label>

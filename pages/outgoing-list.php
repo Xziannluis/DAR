@@ -69,6 +69,15 @@
           <?php endfor; ?>
         </select>
       </div>
+      <div class="record-filter-field">
+        <label for="record-priority-filter">Priority / confidentiality</label>
+        <select id="record-priority-filter" name="priority">
+          <option value="">All priorities</option>
+          <?php foreach (RECORD_PRIORITIES as $priorityValue => $priorityLabel): ?>
+            <option value="<?= escape_html($priorityValue) ?>"<?= $outgoingPriority === $priorityValue ? ' selected' : '' ?>><?= escape_html($priorityLabel) ?></option>
+          <?php endforeach; ?>
+        </select>
+      </div>
       <div class="record-filter-field record-search-field">
         <label for="record-search">Search records by keyword</label>
         <input
@@ -81,18 +90,17 @@
           placeholder="Name, subject, document type, service..."
         />
       </div>
-      <?php if ($outgoingRecordMonth !== null || $outgoingRecordDay !== null || $outgoingRecordBook !== null || $outgoingRecordSearch !== ''): ?>
-        <a class="year-list-back" href="index.php?<?= escape_html(outgoing_list_return_query($outgoingRecordYear, null)) ?>">Clear filters</a>
-      <?php endif; ?>
     </form>
 
     <?php if ($outgoingEntries === []): ?>
       <p class="empty-records">
         <?php if ($outgoingRecordSearch !== ''): ?>
           No records matched "<?= escape_html($outgoingRecordSearch) ?>".
-        <?php elseif ($outgoingRecordBook !== null && $outgoingRecordMonth === null && $outgoingRecordDay === null): ?>
+        <?php elseif ($outgoingRecordBook !== null && $outgoingRecordMonth === null && $outgoingRecordDay === null && $outgoingPriority === ''): ?>
           No records were found in Book <?= (int) $outgoingRecordBook ?> for <?= escape_html($outgoingRecordYear) ?>.
-        <?php elseif ($outgoingRecordMonth === null && $outgoingRecordDay === null): ?>
+        <?php elseif ($outgoingPriority !== ''): ?>
+          No records match the selected filters.
+        <?php elseif ($outgoingRecordMonth === null && $outgoingRecordDay === null && $outgoingRecordBook === null): ?>
           Your saved outgoing records will appear here.
         <?php else: ?>
           No records match the selected received date<?= $outgoingRecordMonth === null ? '' : ' in ' . escape_html($monthNames[$outgoingRecordMonth]) ?><?= $outgoingRecordDay === null ? '' : ' on day ' . sprintf('%02d', $outgoingRecordDay) ?> <?= escape_html($outgoingRecordYear) ?>.
@@ -100,7 +108,7 @@
       </p>
     <?php else: ?>
       <p class="year-record-count">
-        Showing up to 50<?= $outgoingRecordSearch === '' && $outgoingRecordBook === null && $outgoingRecordMonth === null && $outgoingRecordDay === null ? '' : ' matching' ?> records.
+        Showing up to 50        <?= $outgoingRecordSearch === '' && $outgoingRecordBook === null && $outgoingRecordMonth === null && $outgoingRecordDay === null && $outgoingPriority === '' ? '' : ' matching' ?> records.
       </p>
       <div class="outgoing-record-list">
         <?php foreach ($outgoingEntries as $entry): ?>
@@ -127,7 +135,8 @@
                 $recordId,
                 $outgoingRecordSearch,
                 $outgoingRecordBook,
-                $outgoingRecordDay
+                $outgoingRecordDay,
+                $outgoingPriority
             );
             $receivedDate = (string) $entry['date_sent'];
             $deliveryMethods = explode(',', (string) $entry['delivery_method']);
@@ -138,6 +147,7 @@
                     : [$deliveryMethods[0] => (string) $entry['delivery_details']];
             }
             $deliveryDisplay = [];
+            $priorityLabel = RECORD_PRIORITIES[$entry['priority'] ?? 'not_urgent'] ?? 'Not urgent';
             foreach ($deliveryMethods as $method) {
                 $methodDetails = $deliveryDetails[$method] ?? '';
                 if ($method === 'handcarry' && is_array($methodDetails)) {
@@ -170,6 +180,7 @@
                   <input type="hidden" name="return_day" value="<?= $outgoingRecordDay ?? '' ?>" />
                   <input type="hidden" name="return_search" value="<?= escape_html($outgoingRecordSearch) ?>" />
                   <input type="hidden" name="return_book" value="<?= $outgoingRecordBook ?? '' ?>" />
+                  <input type="hidden" name="return_priority" value="<?= escape_html($outgoingPriority) ?>" />
                   <button class="record-action-delete" type="submit">Remove</button>
                 </form>
               </div>
@@ -182,6 +193,10 @@
               <div>
                 <dt>Pages / folder / binder</dt>
                 <dd><?= escape_html($locationDisplay) ?></dd>
+              </div>
+              <div>
+                <dt>Priority / confidentiality</dt>
+                <dd><?= escape_html($priorityLabel) ?></dd>
               </div>
               <div>
                 <dt>Messengerial service</dt>

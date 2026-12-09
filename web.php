@@ -5,6 +5,11 @@ const MAX_OUTGOING_ATTACHMENTS = 10;
 const MAX_OUTGOING_ATTACHMENT_BYTES = 8388608;
 const MAX_OUTGOING_TOTAL_ATTACHMENT_BYTES = 20971520;
 const OUTGOING_YEAR_RANGE = 10;
+const RECORD_PRIORITIES = [
+    'urgent' => 'Urgent',
+    'not_urgent' => 'Not urgent',
+    'confidential' => 'Confidential',
+];
 const OUTGOING_DOCUMENT_TYPES = [
     '1ST INDORSEMENT',
     '2ND INDORSEMENT',
@@ -155,6 +160,7 @@ function application_database(): PDO
             record_number VARCHAR(100) NOT NULL,
             record_year SMALLINT UNSIGNED NOT NULL,
             source_origin VARCHAR(200) NOT NULL,
+            priority VARCHAR(20) NOT NULL DEFAULT \'not_urgent\',
             location_type VARCHAR(200) NOT NULL,
             location_details VARCHAR(200) NOT NULL,
             delivery_method VARCHAR(500) NOT NULL,
@@ -175,6 +181,7 @@ function application_database(): PDO
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
     );
     foreach ([
+        'priority' => "ALTER TABLE outgoing_records ADD COLUMN priority VARCHAR(20) NOT NULL DEFAULT 'not_urgent'",
         'action_unit' => "ALTER TABLE outgoing_records ADD COLUMN action_unit VARCHAR(200) NOT NULL DEFAULT ''",
         'remarks' => "ALTER TABLE outgoing_records ADD COLUMN remarks VARCHAR(2000) NOT NULL DEFAULT ''",
         'released_by' => "ALTER TABLE outgoing_records ADD COLUMN released_by VARCHAR(200) NOT NULL DEFAULT ''",
@@ -244,6 +251,7 @@ function application_database(): PDO
             record_number VARCHAR(100) NOT NULL,
             record_year SMALLINT UNSIGNED NOT NULL,
             source_origin VARCHAR(200) NOT NULL,
+            priority VARCHAR(20) NOT NULL DEFAULT \'not_urgent\',
             location_type VARCHAR(200) NOT NULL,
             location_details VARCHAR(200) NOT NULL,
             delivery_method VARCHAR(500) NOT NULL,
@@ -266,6 +274,16 @@ function application_database(): PDO
                 FOREIGN KEY (account_id) REFERENCES accounts (id) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
     );
+    $incomingPriorityColumn = $database->prepare(
+        'SELECT COUNT(*) FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = \'incoming_records\' AND COLUMN_NAME = :column_name'
+    );
+    $incomingPriorityColumn->execute(['column_name' => 'priority']);
+    if ((int) $incomingPriorityColumn->fetchColumn() === 0) {
+        $database->exec(
+            "ALTER TABLE incoming_records ADD COLUMN priority VARCHAR(20) NOT NULL DEFAULT 'not_urgent'"
+        );
+    }
     $database->exec(
         'CREATE TABLE IF NOT EXISTS incoming_images (
             id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -602,13 +620,15 @@ function list_outgoing_records(
     ?int $month = null,
     string $search = '',
     ?int $book = null,
-    ?int $day = null
+    ?int $day = null,
+    string $priority = ''
 ): array
 {
     $yearFilter = $year === null ? '' : ' AND r.record_year = :record_year';
     $monthFilter = $month === null ? '' : ' AND MONTH(r.date_sent) = :record_month';
     $bookFilter = $book === null ? '' : ' AND r.book_number = :book_number';
     $dayFilter = $day === null ? '' : ' AND DAY(r.date_sent) = :record_day';
+    $priorityFilter = $priority === '' ? '' : ' AND r.priority = :record_priority';
     $searchFilter = $search === ''
         ? ''
         : ' AND (
@@ -627,6 +647,7 @@ function list_outgoing_records(
          ' . $monthFilter . '
          ' . $bookFilter . '
          ' . $dayFilter . '
+         ' . $priorityFilter . '
          ' . $searchFilter . '
          ORDER BY r.created_at DESC, r.id DESC
          LIMIT 50'
@@ -643,6 +664,9 @@ function list_outgoing_records(
     }
     if ($day !== null) {
         $parameters['record_day'] = $day;
+    }
+    if ($priority !== '') {
+        $parameters['record_priority'] = $priority;
     }
     if ($search !== '') {
         $parameters['record_search'] = $search;

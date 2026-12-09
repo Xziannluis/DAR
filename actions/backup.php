@@ -228,6 +228,10 @@ function validate_backup_record(
     }
     $bookNumber = filter_var($record['book_number'] ?? null, FILTER_VALIDATE_INT);
     $recordYear = filter_var($record['record_year'] ?? null, FILTER_VALIDATE_INT);
+    $priority = $record['priority'] ?? 'not_urgent';
+    if (!is_string($priority) || !array_key_exists($priority, RECORD_PRIORITIES)) {
+        throw new RuntimeException('Record ' . $recordIndex . ' has an invalid priority.');
+    }
     $stringLimits = [
         'record_number' => 100,
         'source_origin' => 200,
@@ -273,6 +277,7 @@ function validate_backup_record(
         'record_number' => $values['record_number'],
         'record_year' => (int) $recordYear,
         'source_origin' => $values['source_origin'],
+        'priority' => $priority,
         'location_type' => $values['location_type'],
         'location_details' => $values['location_details'],
         'delivery_method' => $values['delivery_method'],
@@ -310,6 +315,7 @@ function insert_backup_record(PDO $database, array $record, array $statements, f
         'record_number' => $record['record_number'],
         'record_year' => $record['record_year'],
         'source_origin' => $record['source_origin'],
+        'priority' => $record['priority'],
         'location_type' => $record['location_type'],
         'location_details' => $record['location_details'],
         'delivery_method' => $record['delivery_method'],
@@ -472,6 +478,7 @@ function insert_incoming_backup_record(
         'record_number' => $record['record_number'],
         'record_year' => $record['record_year'],
         'source_origin' => $record['source_origin'],
+        'priority' => $record['priority'],
         'location_type' => $record['location_type'],
         'location_details' => $record['location_details'],
         'delivery_method' => $record['delivery_method'],
@@ -651,11 +658,13 @@ function import_outgoing_backup(PDO $database): never
         'record' => $database->prepare(
             'INSERT INTO outgoing_records (
                 account_id, book_number, record_number, record_year, source_origin,
+                priority,
                 location_type, location_details, delivery_method, delivery_details,
                 tdoc, addressee, date_sent, subject_matter, action_unit, remarks,
                 released_by, letter_date, created_at
              ) VALUES (
                 :account_id, :book_number, :record_number, :record_year, :source_origin,
+                :priority,
                 :location_type, :location_details, :delivery_method, :delivery_details,
                 :tdoc, :addressee, :date_sent, :subject_matter, :action_unit, :remarks,
                 :released_by, :letter_date, :created_at
@@ -674,11 +683,13 @@ function import_outgoing_backup(PDO $database): never
         'incoming_record' => $database->prepare(
             'INSERT INTO incoming_records (
                 account_id, book_number, record_number, record_year, source_origin,
+                priority,
                 location_type, location_details, delivery_method, delivery_details,
                 tdoc, addressee, date_sent, subject_matter, action_unit, remarks,
                 released_by, letter_date, current_office, created_at
              ) VALUES (
                 :account_id, :book_number, :record_number, :record_year, :source_origin,
+                :priority,
                 :location_type, :location_details, :delivery_method, :delivery_details,
                 :tdoc, :addressee, :date_sent, :subject_matter, :action_unit, :remarks,
                 :released_by, :letter_date, :current_office, :created_at

@@ -30,6 +30,14 @@
       <input id="incoming-source-origin" name="source_origin" type="text" maxlength="200" required />
     </div>
     <div class="form-field">
+      <label for="incoming-priority">Priority / confidentiality</label>
+      <select id="incoming-priority" name="priority" required>
+        <?php foreach (RECORD_PRIORITIES as $priorityValue => $priorityLabel): ?>
+          <option value="<?= escape_html($priorityValue) ?>"<?= $priorityValue === 'not_urgent' ? ' selected' : '' ?>><?= escape_html($priorityLabel) ?></option>
+        <?php endforeach; ?>
+      </select>
+    </div>
+    <div class="form-field">
       <label for="incoming-location-type">Pages / folder / binder</label>
       <input id="incoming-location-type" name="location_type" type="text" maxlength="200" placeholder="Enter pages, folder, or binder details" required />
     </div>

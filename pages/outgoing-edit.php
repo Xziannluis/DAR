@@ -6,6 +6,7 @@ $returnUrl = 'index.php?view=list&year=' . $outgoingRecordYear
     . ($outgoingRecordMonth === null ? '' : '&month=' . $outgoingRecordMonth)
     . ($outgoingRecordDay === null ? '' : '&day=' . $outgoingRecordDay)
     . ($outgoingRecordBook === null ? '' : '&book=' . $outgoingRecordBook)
+    . ($outgoingPriority === '' ? '' : '&priority=' . rawurlencode($outgoingPriority))
     . ($outgoingRecordSearch === '' ? '' : '&search=' . rawurlencode($outgoingRecordSearch));
 $deliveryLabels = [
     'handcarry' => 'Handcarry',
@@ -41,6 +42,7 @@ $locationValue = isset($locationLabels[$storedLocationType]) && $storedLocationD
   <input type="hidden" name="return_day" value="<?= $outgoingRecordDay ?? '' ?>" />
   <input type="hidden" name="return_search" value="<?= escape_html($outgoingRecordSearch) ?>" />
   <input type="hidden" name="return_book" value="<?= $outgoingRecordBook ?? '' ?>" />
+  <input type="hidden" name="return_priority" value="<?= escape_html($outgoingPriority) ?>" />
   <div class="outgoing-fields">
     <div class="form-field">
       <label for="edit-book-number">Select book</label>
@@ -65,6 +67,14 @@ $locationValue = isset($locationLabels[$storedLocationType]) && $storedLocationD
     <div class="form-field">
       <label for="edit-source-origin">Source / origin</label>
       <input id="edit-source-origin" name="source_origin" type="text" maxlength="200" value="<?= escape_html($outgoingEditingEntry['source_origin']) ?>" required />
+    </div>
+    <div class="form-field">
+      <label for="edit-priority">Priority / confidentiality</label>
+      <select id="edit-priority" name="priority" required>
+        <?php foreach (RECORD_PRIORITIES as $priorityValue => $priorityLabel): ?>
+          <option value="<?= escape_html($priorityValue) ?>"<?= ($outgoingEditingEntry['priority'] ?? 'not_urgent') === $priorityValue ? ' selected' : '' ?>><?= escape_html($priorityLabel) ?></option>
+        <?php endforeach; ?>
+      </select>
     </div>
     <div class="form-field">
       <label for="edit-location-type">Pages / folder / binder</label>

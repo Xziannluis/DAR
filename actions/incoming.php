@@ -8,7 +8,8 @@ function incoming_list_return_query(
     mixed $dayValue = null,
     mixed $bookValue = null,
     mixed $searchValue = null,
-    ?int $editId = null
+    ?int $editId = null,
+    mixed $priorityValue = null
 ): string {
     $view = is_string($viewValue) && in_array($viewValue, ['list', 'logbook'], true)
         ? $viewValue
@@ -38,6 +39,9 @@ function incoming_list_return_query(
     if (is_string($searchValue) && trim($searchValue) !== '') {
         $query['incoming_search'] = trim($searchValue);
     }
+    if (is_string($priorityValue) && array_key_exists($priorityValue, RECORD_PRIORITIES)) {
+        $query['incoming_priority'] = $priorityValue;
+    }
     if ($editId !== null && $editId > 0) {
         $query['edit'] = $editId;
     }
@@ -63,11 +67,13 @@ function save_incoming_record(PDO $database, array $account): never
         $statement = $database->prepare(
             'INSERT INTO incoming_records (
                 account_id, book_number, record_number, record_year, source_origin,
+                priority,
                 location_type, location_details, delivery_method, delivery_details,
                 tdoc, addressee, date_sent, subject_matter, action_unit, remarks,
                 released_by, letter_date, current_office, created_at
             ) VALUES (
                 :account_id, :book_number, :record_number, :record_year, :source_origin,
+                :priority,
                 :location_type, :location_details, :delivery_method, :delivery_details,
                 :tdoc, :addressee, :date_sent, :subject_matter, :action_unit, :remarks,
                 :released_by, :letter_date, :current_office, :created_at
@@ -80,6 +86,7 @@ function save_incoming_record(PDO $database, array $account): never
             'record_number' => $record['record_number'],
             'record_year' => $record['record_year'],
             'source_origin' => $record['source_origin'],
+            'priority' => $record['priority'],
             'location_type' => $record['location_type'],
             'location_details' => '',
             'delivery_method' => $record['delivery_method'],
@@ -154,7 +161,9 @@ function update_incoming_record(PDO $database, array $account): never
         $_POST['return_month'] ?? null,
         $_POST['return_day'] ?? null,
         $_POST['return_book'] ?? null,
-        $_POST['return_search'] ?? null
+        $_POST['return_search'] ?? null,
+        null,
+        $_POST['return_priority'] ?? null
     );
     $returnEditQuery = incoming_list_return_query(
         'list',
@@ -163,7 +172,8 @@ function update_incoming_record(PDO $database, array $account): never
         $_POST['return_day'] ?? null,
         $_POST['return_book'] ?? null,
         $_POST['return_search'] ?? null,
-        $recordId !== false && $recordId !== null && $recordId > 0 ? $recordId : null
+        $recordId !== false && $recordId !== null && $recordId > 0 ? $recordId : null,
+        $_POST['return_priority'] ?? null
     );
     if (
         $recordId === false
@@ -201,6 +211,7 @@ function update_incoming_record(PDO $database, array $account): never
                  record_number = :record_number,
                  record_year = :record_year,
                  source_origin = :source_origin,
+                 priority = :priority,
                  location_type = :location_type,
                  location_details = :location_details,
                  delivery_method = :delivery_method,
@@ -217,6 +228,7 @@ function update_incoming_record(PDO $database, array $account): never
             'record_number' => $record['record_number'],
             'record_year' => $record['record_year'],
             'source_origin' => $record['source_origin'],
+            'priority' => $record['priority'],
             'location_type' => $record['location_type'],
             'location_details' => '',
             'delivery_method' => $record['delivery_method'],
@@ -268,7 +280,9 @@ function update_incoming_record(PDO $database, array $account): never
         $returnMonth,
         $returnDay,
         $returnBook,
-        $_POST['return_search'] ?? null
+        $_POST['return_search'] ?? null,
+        null,
+        $_POST['return_priority'] ?? null
     ));
 }
 
@@ -350,7 +364,9 @@ function comment_on_incoming_record(PDO $database, array $account): never
         $_POST['return_month'] ?? null,
         $_POST['return_day'] ?? null,
         $_POST['return_book'] ?? null,
-        $_POST['return_search'] ?? null
+        $_POST['return_search'] ?? null,
+        null,
+        $_POST['return_priority'] ?? null
     );
     $returnTarget = $returnQuery
         . ($recordId !== false && $recordId !== null && $recordId > 0 ? '#incoming-record-' . $recordId : '');

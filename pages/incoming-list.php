@@ -59,6 +59,15 @@ $incomingMonthNames = [
         </select>
       </label>
       <label class="record-filter-field">
+        <span>Priority / confidentiality</span>
+        <select name="incoming_priority">
+          <option value="">All priorities</option>
+          <?php foreach (RECORD_PRIORITIES as $priorityValue => $priorityLabel): ?>
+            <option value="<?= escape_html($priorityValue) ?>"<?= $incomingPriority === $priorityValue ? ' selected' : '' ?>><?= escape_html($priorityLabel) ?></option>
+          <?php endforeach; ?>
+        </select>
+      </label>
+      <label class="record-filter-field">
         <span>Date received month</span>
         <select name="incoming_month">
           <option value="">All months</option>
@@ -80,16 +89,13 @@ $incomingMonthNames = [
         <span>Search documents</span>
         <input class="record-search-input" type="search" name="incoming_search" maxlength="100" value="<?= escape_html($incomingSearch) ?>" placeholder="Keywords, Doc. Control No., source, subject..." />
       </label>
-      <?php if ($incomingMonth !== null || $incomingDay !== null || $incomingBook !== null || $incomingSearch !== ''): ?>
-        <a class="secondary-button" href="index.php?incoming_view=<?= escape_html($incomingView) ?>&amp;year=<?= (int) $incomingRecordYear ?>">Clear</a>
-      <?php endif; ?>
     </form>
   <?php endif; ?>
   <?php if ($incomingRecords === []): ?>
-    <p class="empty-records"><?= in_array($incomingView, ['list', 'logbook'], true) && ($incomingMonth !== null || $incomingDay !== null || $incomingBook !== null || $incomingSearch !== '') ? 'No records match the selected filters.' : 'Incoming records will appear here after they are entered.' ?></p>
+    <p class="empty-records"><?= in_array($incomingView, ['list', 'logbook'], true) && ($incomingMonth !== null || $incomingDay !== null || $incomingBook !== null || $incomingSearch !== '' || $incomingPriority !== '') ? 'No records match the selected filters.' : 'Incoming records will appear here after they are entered.' ?></p>
   <?php else: ?>
     <?php if ($incomingView === 'list'): ?>
-      <p class="year-record-count">Showing up to 100 incoming records<?= $incomingMonth !== null || $incomingDay !== null || $incomingBook !== null || $incomingSearch !== '' ? ' matching your filters' : '' ?>.</p>
+      <p class="year-record-count">Showing up to 100 incoming records<?= $incomingMonth !== null || $incomingDay !== null || $incomingBook !== null || $incomingSearch !== '' || $incomingPriority !== '' ? ' matching your filters' : '' ?>.</p>
       <div class="outgoing-record-list">
         <?php foreach ($incomingRecords as $entry): ?>
           <?php
@@ -101,7 +107,8 @@ $incomingMonthNames = [
                 $incomingDay,
                 $incomingBook,
                 $incomingSearch,
-                $recordId
+                $recordId,
+                $incomingPriority
             );
             $currentOffice = (string) $entry['current_office'];
             $nextOffices = INCOMING_ROUTE_STEPS[$currentOffice] ?? [];
@@ -120,6 +127,7 @@ $incomingMonthNames = [
                 'odts' => 'ODTS',
             ];
             $incomingMethods = array_filter(explode(',', (string) $entry['delivery_method']));
+            $priorityLabel = RECORD_PRIORITIES[$entry['priority'] ?? 'not_urgent'] ?? 'Not urgent';
             $incomingDetails = json_decode((string) $entry['delivery_details'], true);
             if (!is_array($incomingDetails)) {
                 $incomingDetails = $incomingMethods === []
@@ -164,6 +172,7 @@ $incomingMonthNames = [
               <div><dt>Source / origin</dt><dd><?= escape_html($entry['source_origin']) ?></dd></div>
               <div><dt>Pages / folder / binder</dt><dd><?= escape_html($locationDisplay) ?></dd></div>
               <div><dt>Delivered through</dt><dd><?= $receivedVia === [] ? 'Not recorded' : nl2br(escape_html(implode("\n", $receivedVia)), false) ?></dd></div>
+              <div><dt>Priority / confidentiality</dt><dd><?= escape_html($priorityLabel) ?></dd></div>
               <div><dt>Type of documents</dt><dd><?= escape_html($entry['tdoc']) ?></dd></div>
               <div><dt>Addressee</dt><dd><?= escape_html($entry['addressee']) ?></dd></div>
               <div class="record-date-group">
@@ -210,6 +219,7 @@ $incomingMonthNames = [
         <thead>
           <tr>
             <th scope="col">Doc. Control No.</th>
+            <th scope="col">Priority / confidentiality</th>
             <th scope="col">Date received</th>
             <th scope="col">Source / origin</th>
             <th scope="col">Subject</th>
@@ -286,6 +296,7 @@ $incomingMonthNames = [
                         <strong>B<?= escape_html($entry['book_number']) ?> #<?= escape_html($entry['record_number']) ?></strong>
                         <span><?= escape_html($entry['tdoc']) ?></span>
                       </td>
+                      <td rowspan="<?= $activityRowCount ?>"><?= escape_html(RECORD_PRIORITIES[$entry['priority'] ?? 'not_urgent'] ?? 'Not urgent') ?></td>
                       <td rowspan="<?= $activityRowCount ?>"><?= escape_html(date('M j, Y', strtotime((string) $entry['date_sent']))) ?></td>
                       <td rowspan="<?= $activityRowCount ?>"><?= escape_html($entry['source_origin']) ?></td>
                       <td rowspan="<?= $activityRowCount ?>"><?= escape_html($entry['subject_matter']) ?></td>
@@ -343,6 +354,7 @@ $incomingMonthNames = [
                     <strong>B<?= escape_html($entry['book_number']) ?> #<?= escape_html($entry['record_number']) ?></strong>
                     <span><?= escape_html($entry['tdoc']) ?></span>
                   </td>
+                  <td><?= escape_html(RECORD_PRIORITIES[$entry['priority'] ?? 'not_urgent'] ?? 'Not urgent') ?></td>
                   <td><?= escape_html(date('M j, Y', strtotime((string) $entry['date_sent']))) ?></td>
                   <td><?= escape_html($entry['source_origin']) ?></td>
                   <td><?= escape_html($entry['subject_matter']) ?></td>

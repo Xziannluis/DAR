@@ -308,6 +308,11 @@ $requestedRecordSearch = $_GET['search'] ?? '';
 $outgoingRecordSearch = is_string($requestedRecordSearch)
     ? trim($requestedRecordSearch)
     : '';
+$requestedOutgoingPriority = $_GET['priority'] ?? '';
+$outgoingPriority = is_string($requestedOutgoingPriority)
+    && array_key_exists($requestedOutgoingPriority, RECORD_PRIORITIES)
+        ? $requestedOutgoingPriority
+        : '';
 $requestedEditId = filter_var($_GET['edit'] ?? null, FILTER_VALIDATE_INT);
 $outgoingEditId = $outgoingRecordYear !== null
     && $requestedEditId !== false
@@ -331,6 +336,11 @@ $incomingBook = $requestedIncomingBook !== false
         : null;
 $requestedIncomingSearch = $_GET['incoming_search'] ?? '';
 $incomingSearch = is_string($requestedIncomingSearch) ? trim($requestedIncomingSearch) : '';
+$requestedIncomingPriority = $_GET['incoming_priority'] ?? '';
+$incomingPriority = is_string($requestedIncomingPriority)
+    && array_key_exists($requestedIncomingPriority, RECORD_PRIORITIES)
+        ? $requestedIncomingPriority
+        : '';
 $requestedIncomingYear = filter_var($_GET['year'] ?? null, FILTER_VALIDATE_INT);
 $incomingRecordYear = in_array($incomingView, ['list', 'logbook'], true)
     && $requestedIncomingYear !== false
@@ -383,7 +393,7 @@ $incomingEditingEntry = $incomingEditId !== null && $incomingRecordYear !== null
     ? find_incoming_record($database, $incomingEditId, $incomingRecordYear)
     : null;
 if (in_array($incomingView, ['list', 'logbook'], true) && $incomingRecordYear !== null) {
-    $incomingRecords = array_values(array_filter($incomingRecords, static function (array $record) use ($incomingDate, $incomingMonth, $incomingDay, $incomingBook, $incomingSearch): bool {
+    $incomingRecords = array_values(array_filter($incomingRecords, static function (array $record) use ($incomingDate, $incomingMonth, $incomingDay, $incomingBook, $incomingSearch, $incomingPriority): bool {
         if ($incomingDate !== '' && ($record['date_sent'] ?? '') !== $incomingDate) {
             return false;
         }
@@ -395,6 +405,9 @@ if (in_array($incomingView, ['list', 'logbook'], true) && $incomingRecordYear !=
             return false;
         }
         if ($incomingBook !== null && (int) ($record['book_number'] ?? 0) !== $incomingBook) {
+            return false;
+        }
+        if ($incomingPriority !== '' && ($record['priority'] ?? 'not_urgent') !== $incomingPriority) {
             return false;
         }
         if ($incomingSearch === '') {
@@ -444,7 +457,8 @@ $outgoingEntries = $account !== null
         $outgoingRecordMonth,
         $outgoingRecordSearch,
         $outgoingRecordBook,
-        $outgoingRecordDay
+        $outgoingRecordDay,
+        $outgoingPriority
     )
     : [];
 $outgoingImages = $account !== null

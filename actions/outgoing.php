@@ -7,7 +7,8 @@ function outgoing_list_return_query(
     ?int $editId = null,
     mixed $searchValue = null,
     mixed $bookValue = null,
-    mixed $dayValue = null
+    mixed $dayValue = null,
+    mixed $priorityValue = null
 ): string
 {
     $query = ['view' => 'list'];
@@ -38,6 +39,9 @@ function outgoing_list_return_query(
     if ($book !== false && $book !== null && $book >= 1 && $book <= 15) {
         $query['book'] = $book;
     }
+    if (is_string($priorityValue) && array_key_exists($priorityValue, RECORD_PRIORITIES)) {
+        $query['priority'] = $priorityValue;
+    }
     return http_build_query($query);
 }
 
@@ -45,6 +49,7 @@ function validate_outgoing_record_input(string $returnQuery): array
 {
     $bookNumber = filter_var($_POST['book_number'] ?? null, FILTER_VALIDATE_INT);
     $recordYear = filter_var($_POST['record_year'] ?? null, FILTER_VALIDATE_INT);
+    $priority = $_POST['priority'] ?? null;
     $locationType = $_POST['location_type'] ?? null;
     $deliveryMethods = $_POST['delivery_methods'] ?? null;
     $deliveryDetails = $_POST['delivery_details'] ?? null;
@@ -116,6 +121,8 @@ function validate_outgoing_record_input(string $returnQuery): array
         || $recordYear === false
         || $recordYear < 1970
         || $recordYear > (int) date('Y') + OUTGOING_YEAR_RANGE
+        || !is_string($priority)
+        || !array_key_exists($priority, RECORD_PRIORITIES)
         || !is_string($locationType)
         || trim($locationType) === ''
         || strlen(trim($locationType)) > 200
@@ -138,6 +145,7 @@ function validate_outgoing_record_input(string $returnQuery): array
         'record_number' => $fields['record_number'],
         'record_year' => $recordYear,
         'source_origin' => $fields['source_origin'],
+        'priority' => $priority,
         'location_type' => trim($locationType),
         'delivery_method' => implode(',', $deliveryMethods),
         'delivery_details' => json_encode($cleanDeliveryDetails, JSON_THROW_ON_ERROR),
@@ -166,10 +174,12 @@ function save_outgoing_record(PDO $database, array $account): never
         $statement = $database->prepare(
             'INSERT INTO outgoing_records (
                 account_id, book_number, record_number, record_year, source_origin,
+                priority,
                 location_type, location_details, delivery_method, delivery_details,
                 tdoc, addressee, date_sent, subject_matter, action_unit, remarks, released_by, letter_date, created_at
             ) VALUES (
                 :account_id, :book_number, :record_number, :record_year, :source_origin,
+                :priority,
                 :location_type, :location_details, :delivery_method, :delivery_details,
                 :tdoc, :addressee, :date_sent, :subject_matter, :action_unit, :remarks, :released_by, :letter_date, :created_at
             )'
@@ -180,6 +190,7 @@ function save_outgoing_record(PDO $database, array $account): never
             'record_number' => $record['record_number'],
             'record_year' => $record['record_year'],
             'source_origin' => $record['source_origin'],
+            'priority' => $record['priority'],
             'location_type' => $record['location_type'],
             'location_details' => '',
             'delivery_method' => $record['delivery_method'],
@@ -256,7 +267,8 @@ function update_outgoing_record(PDO $database, array $account): never
         $recordId,
         $_POST['return_search'] ?? null,
         $_POST['return_book'] ?? null,
-        $_POST['return_day'] ?? null
+        $_POST['return_day'] ?? null,
+        $_POST['return_priority'] ?? null
     );
     $record = validate_outgoing_record_input($returnQuery);
     $existing = find_outgoing_record(
@@ -273,7 +285,8 @@ function update_outgoing_record(PDO $database, array $account): never
             null,
             $_POST['return_search'] ?? null,
             $_POST['return_book'] ?? null,
-            $_POST['return_day'] ?? null
+            $_POST['return_day'] ?? null,
+            $_POST['return_priority'] ?? null
         ));
     }
 
@@ -284,6 +297,7 @@ function update_outgoing_record(PDO $database, array $account): never
                  record_number = :record_number,
                  record_year = :record_year,
                  source_origin = :source_origin,
+                 priority = :priority,
                  location_type = :location_type,
                  location_details = :location_details,
                  delivery_method = :delivery_method,
@@ -303,6 +317,7 @@ function update_outgoing_record(PDO $database, array $account): never
             'record_number' => $record['record_number'],
             'record_year' => $record['record_year'],
             'source_origin' => $record['source_origin'],
+            'priority' => $record['priority'],
             'location_type' => $record['location_type'],
             'location_details' => '',
             'delivery_method' => $record['delivery_method'],
@@ -338,7 +353,8 @@ function update_outgoing_record(PDO $database, array $account): never
             null,
             $_POST['return_search'] ?? null,
             $_POST['return_book'] ?? null,
-            $_POST['return_day'] ?? null
+            $_POST['return_day'] ?? null,
+            $_POST['return_priority'] ?? null
         )
     );
 }
@@ -357,7 +373,8 @@ function delete_outgoing_record(PDO $database, array $account): never
         null,
         $_POST['return_search'] ?? null,
         $_POST['return_book'] ?? null,
-        $_POST['return_day'] ?? null
+        $_POST['return_day'] ?? null,
+        $_POST['return_priority'] ?? null
     );
     $statement = $database->prepare(
         'DELETE FROM outgoing_records WHERE id = :id AND account_id = :account_id'
