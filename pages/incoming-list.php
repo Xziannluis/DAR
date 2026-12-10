@@ -329,34 +329,22 @@ $incomingMonthNames = [
                               <span><?= nl2br(escape_html($entry['subject_matter']), false) ?></span>
                             </div>
                           </section>
-                          <table class="routing-slip-activity">
-                            <thead>
-                              <tr>
-                                <th scope="col">DATE</th>
-                                <th scope="col">FROM</th>
-                                <th scope="col">TO</th>
-                                <th scope="col">ACTION REQUIRED/REQUESTED</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              <?php if ($activityRoutes === []): ?>
-                                <tr><td>&nbsp;</td><td></td><td></td><td></td></tr>
-                              <?php else: ?>
-                                <?php foreach ($activityRoutes as $route): ?>
-                                  <?php
-                                  $routeDate = (new DateTimeImmutable((string) $route['routed_at'], $routingSlipUtcTimezone))
-                                      ->setTimezone($routingSlipDisplayTimezone);
-                                  ?>
-                                  <tr>
-                                    <td><?= escape_html($routeDate->format('M j, Y')) ?></td>
-                                    <td><?= escape_html($route['from_office']) ?></td>
-                                    <td><?= escape_html($route['to_office']) ?></td>
-                                    <td><?= trim((string) $route['action_taken']) === '' ? '—' : nl2br(escape_html($route['action_taken']), false) ?></td>
-                                  </tr>
-                                <?php endforeach; ?>
-                              <?php endif; ?>
-                            </tbody>
-                          </table>
+                          <?php if ($activityRoutes !== []): ?>
+                            <section class="routing-slip-activity" aria-label="Routing history">
+                              <?php foreach ($activityRoutes as $route): ?>
+                                <?php
+                                $routeDate = (new DateTimeImmutable((string) $route['routed_at'], $routingSlipUtcTimezone))
+                                    ->setTimezone($routingSlipDisplayTimezone);
+                                ?>
+                                <div class="routing-slip-route">
+                                  <div><strong>Date:</strong><span><?= escape_html($routeDate->format('M j, Y')) ?></span></div>
+                                  <div><strong>From:</strong><span><?= escape_html($route['from_office']) ?></span></div>
+                                  <div><strong>To:</strong><span><?= escape_html($route['to_office']) ?></span></div>
+                                  <div><strong>Action Required/Requested:</strong><span><?= trim((string) $route['action_taken']) === '' ? '—' : nl2br(escape_html($route['action_taken']), false) ?></span></div>
+                                </div>
+                              <?php endforeach; ?>
+                            </section>
+                          <?php endif; ?>
                         </article>
                       </td>
                       <td rowspan="<?= $activityRowCount ?>"><?= escape_html(RECORD_PRIORITIES[$entry['priority'] ?? 'not_urgent'] ?? 'Not urgent') ?></td>

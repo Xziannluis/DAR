@@ -3421,12 +3421,10 @@ html[data-theme="dark"] body .record-action-delete {
 
 @media print {
   @page {
-    size: A4 landscape;
     margin: 10mm;
   }
 
   @page routing-slip {
-    size: A4 landscape;
     margin: 0;
   }
 
@@ -3505,14 +3503,14 @@ html[data-theme="dark"] body .record-action-delete {
     position: fixed !important;
     inset: 0 !important;
     display: flex !important;
-    width: 297mm !important;
-    min-height: 210mm !important;
+    width: auto !important;
+    min-height: 0 !important;
     box-sizing: border-box !important;
     flex-direction: column !important;
     gap: 0 !important;
     margin: 0 !important;
-    padding: 42mm 16mm 12mm !important;
-    overflow: hidden !important;
+    padding: 38mm 16mm 12mm 24mm !important;
+    overflow: visible !important;
     border: 0 !important;
     border-radius: 0 !important;
     background: #fff !important;
@@ -3523,8 +3521,7 @@ html[data-theme="dark"] body .record-action-delete {
     print-color-adjust: exact !important;
   }
 
-  body.print-routing-slip-mode .incoming-routing-slip-sheet.print-target .routing-slip-letterhead,
-  body.print-routing-slip-mode .incoming-routing-slip-sheet.print-target .routing-slip-activity {
+  body.print-routing-slip-mode .incoming-routing-slip-sheet.print-target .routing-slip-letterhead {
     display: none !important;
   }
 
@@ -3547,13 +3544,13 @@ html[data-theme="dark"] body .record-action-delete {
 
   .routing-slip-details {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 3mm 18mm;
-    font-size: 11pt;
+    grid-template-columns: 78% 22%;
+    gap: 3mm 0;
+    font-size: 16px;
   }
 
   body.print-routing-slip-mode .incoming-routing-slip-sheet.print-target .routing-slip-details {
-    gap: 4mm 18mm !important;
+    gap: 4mm 0 !important;
   }
 
   .routing-slip-field {
@@ -3569,7 +3566,8 @@ html[data-theme="dark"] body .record-action-delete {
   }
 
   body.print-routing-slip-mode .incoming-routing-slip-sheet.print-target .routing-slip-field strong,
-  body.print-routing-slip-mode .incoming-routing-slip-sheet.print-target .routing-slip-subject strong {
+  body.print-routing-slip-mode .incoming-routing-slip-sheet.print-target .routing-slip-subject strong,
+  body.print-routing-slip-mode .incoming-routing-slip-sheet.print-target .routing-slip-route strong {
     display: none !important;
   }
 
@@ -3583,7 +3581,10 @@ html[data-theme="dark"] body .record-action-delete {
   }
 
   body.print-routing-slip-mode .incoming-routing-slip-sheet.print-target .routing-slip-field span {
+    position: relative;
+    top: -2.5mm;
     min-height: 0 !important;
+    margin-left: 10mm !important;
     padding: 0 !important;
     border: 0 !important;
     font-weight: 700;
@@ -3599,7 +3600,8 @@ html[data-theme="dark"] body .record-action-delete {
 
   body.print-routing-slip-mode .incoming-routing-slip-sheet.print-target .routing-slip-subject {
     min-height: 0 !important;
-    margin-top: 2mm !important;
+    margin-top: 7mm !important;
+    margin-left: -8mm !important;
     gap: 0 !important;
   }
 
@@ -3610,52 +3612,30 @@ html[data-theme="dark"] body .record-action-delete {
   }
 
   .routing-slip-activity {
-    width: 100%;
-    border-collapse: collapse;
-    table-layout: fixed;
-    font-size: 10pt;
+    display: none !important;
   }
 
-  .routing-slip-activity th,
-  .routing-slip-activity td {
-    padding: 2mm;
-    border: 1px solid #17150f;
-    vertical-align: top;
-    overflow-wrap: anywhere;
-  }
-
-  body.print-routing-slip-mode .incoming-routing-slip-sheet.print-target .routing-slip-activity,
-  body.print-routing-slip-mode .incoming-routing-slip-sheet.print-target .routing-slip-activity th,
-  body.print-routing-slip-mode .incoming-routing-slip-sheet.print-target .routing-slip-activity td {
+  body.print-routing-slip-mode .incoming-routing-slip-sheet.print-target .routing-slip-activity {
     background: #fff !important;
     color: #17150f !important;
   }
 
-  .routing-slip-activity th {
-    text-align: center;
-    font-size: 11pt;
+  .routing-slip-route {
+    display: grid;
+    grid-template-columns: 15% 16% 16% minmax(0, 1fr);
+    gap: 4mm;
+    padding: 2mm 0;
+    font-weight: 700;
+    break-inside: avoid;
   }
 
-  .routing-slip-activity th:nth-child(1) {
-    width: 15%;
+  .routing-slip-route > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
-  .routing-slip-activity th:nth-child(2),
-  .routing-slip-activity th:nth-child(3) {
-    width: 16%;
-  }
-
-  .routing-slip-activity th:nth-child(4) {
-    width: 53%;
-  }
-
-  .routing-slip-activity tbody td {
-    height: 22mm;
+  .routing-slip-route > div:last-child {
     white-space: pre-wrap;
-  }
-
-  .routing-slip-activity tbody tr:only-child td {
-    height: 55mm;
   }
 
   body.print-record-mode {
