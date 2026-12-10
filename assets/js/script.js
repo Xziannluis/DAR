@@ -209,6 +209,24 @@ document.querySelectorAll("[data-service-picker]").forEach((picker) => {
 document.addEventListener("click", (event) => {
   if (!(event.target instanceof Element)) return;
 
+  const routingSlipButton = event.target.closest("[data-print-routing-slip]");
+  if (routingSlipButton instanceof HTMLButtonElement) {
+    const routingSlip = document.getElementById(
+      `incoming-routing-slip-${routingSlipButton.dataset.printRoutingSlip}`,
+    );
+    if (!(routingSlip instanceof HTMLElement)) return;
+
+    const finishPrinting = () => {
+      document.body.classList.remove("print-routing-slip-mode");
+      routingSlip.classList.remove("print-target");
+    };
+    document.body.classList.add("print-routing-slip-mode");
+    routingSlip.classList.add("print-target");
+    window.addEventListener("afterprint", finishPrinting, { once: true });
+    window.print();
+    return;
+  }
+
   if (event.target.closest("[data-print-logbook]")) {
     window.print();
     return;
@@ -254,3 +272,186 @@ document.querySelectorAll("form").forEach((form) => {
     }
   });
 });
+
+const chatNavigationLink = document.querySelector("[data-chat-notifications]");
+const chatToast = document.querySelector("[data-chat-toast]");
+if (chatNavigationLink instanceof HTMLAnchorElement) {
+  const currentUserId = Number(chatNavigationLink.dataset.chatUserId);
+  const activeContactId = Number(chatNavigationLink.dataset.chatContactId) || 0;
+  let lastMessageId = Number(chatNavigationLink.dataset.chatLastMessageId) || 0;
+  let pollInProgress = false;
+  let toastTimer;
+  let toastSequence = 0;
+  let initialUnreadThreads = [];
+  try {
+    initialUnreadThreads = JSON.parse(chatNavigationLink.dataset.chatInitialUnreads || "[]");
+  } catch (error) {
+    console.error("Could not read initial chat notifications.", error);
+  }
+  const latestSeenByContact = new Map(
+    initialUnreadThreads.map((thread) => [
+      Number(thread.contact_id),
+      Number(thread.latest_message_id),
+    ]),
+  );
+
+  const setBadge = (badge, count) => {
+    badge.textContent = String(count);
+    badge.hidden = count <= 0;
+    badge.setAttribute("aria-label", `${count} unread message${count === 1 ? "" : "s"}`);
+  };
+
+  const reorderChatContacts = () => {
+    const contactList = document.querySelector(".office-chat-contacts ul");
+    if (!(contactList instanceof HTMLUListElement)) return;
+    const items = Array.from(contactList.children);
+    const originalPositions = new Map(items.map((item, index) => [item, index]));
+    items.sort((left, right) => {
+      const leftLink = left.querySelector("[data-chat-contact-id]");
+      const rightLink = right.querySelector("[data-chat-contact-id]");
+      const leftLatest = Number(leftLink?.dataset.chatLatestMessageId) || 0;
+      const rightLatest = Number(rightLink?.dataset.chatLatestMessageId) || 0;
+      return rightLatest - leftLatest || originalPositions.get(left) - originalPositions.get(right);
+    });
+    items.forEach((item) => contactList.append(item));
+  };
+
+  const updateContactLatestMessage = (contactId, messageId) => {
+    const contactLink = Array.from(
+      document.querySelectorAll(".office-chat-contacts [data-chat-contact-id]"),
+    ).find((link) => Number(link.dataset.chatContactId) === contactId);
+    if (!(contactLink instanceof HTMLAnchorElement)) return;
+    const latestMessageId = Number(contactLink.dataset.chatLatestMessageId) || 0;
+    contactLink.dataset.chatLatestMessageId = String(Math.max(latestMessageId, messageId));
+    reorderChatContacts();
+  };
+
+  const updateUnreadBadges = (threads) => {
+    const unreadByContact = new Map();
+    let totalUnread = 0;
+    threads.forEach((thread) => {
+      const contactId = Number(thread.contact_id);
+      const count = Number(thread.unread_count);
+      unreadByContact.set(contactId, count);
+      totalUnread += count;
+    });
+
+    document.querySelectorAll("[data-chat-unread-badge]").forEach((badge) => {
+      setBadge(badge, totalUnread);
+    });
+    document.querySelectorAll(".office-chat-contacts [data-chat-contact-id]").forEach((contactLink) => {
+      const contactId = Number(contactLink.dataset.chatContactId);
+      let badge = contactLink.querySelector("[data-chat-contact-unread-badge]");
+      const count = unreadByContact.get(contactId) || 0;
+      if (!badge && count > 0) {
+        badge = document.createElement("span");
+        badge.className = "chat-unread-badge chat-contact-unread-badge";
+        badge.dataset.chatContactUnreadBadge = String(contactId);
+        contactLink.append(badge);
+      }
+      if (badge instanceof HTMLElement) setBadge(badge, count);
+    });
+  };
+
+  const showChatToast = (contactId, officeLabel, username) => {
+    if (!(chatToast instanceof HTMLAnchorElement)) return;
+    const target = new URL("index.php?chat=1", window.location.href);
+    target.searchParams.set("with", String(contactId));
+    chatToast.href = target.href;
+    chatToast.textContent = `New message from ${officeLabel} (${username})`;
+    chatToast.hidden = false;
+    toastSequence += 1;
+    const sequence = toastSequence;
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => {
+      if (sequence === toastSequence) chatToast.hidden = true;
+    }, 8000);
+  };
+
+  const chatTimeFormatter = new Intl.DateTimeFormat("en-PH", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Asia/Manila",
+  });
+
+  const renderChatMessage = (message) => {
+    const messageList = document.querySelector("[data-chat-messages]");
+    if (!(messageList instanceof HTMLOListElement)) return;
+    messageList.querySelector(".office-chat-no-messages")?.remove();
+
+    const item = document.createElement("li");
+    const senderId = Number(message.sender_id);
+    item.className = `office-chat-message${senderId === currentUserId ? " office-chat-message-own" : ""}`;
+    const body = document.createElement("p");
+    body.textContent = String(message.message_text || "");
+    const time = document.createElement("time");
+    const sentAt = new Date(`${String(message.sent_at).replace(" ", "T")}Z`);
+    if (!Number.isNaN(sentAt.getTime())) {
+      time.dateTime = sentAt.toISOString();
+      time.textContent = chatTimeFormatter.format(sentAt);
+    } else {
+      time.textContent = String(message.sent_at || "");
+    }
+    item.append(body, time);
+    messageList.append(item);
+    messageList.scrollTop = messageList.scrollHeight;
+  };
+
+  const pollChatNotifications = async () => {
+    if (pollInProgress || document.hidden) return;
+    pollInProgress = true;
+    try {
+      const endpoint = new URL(chatNavigationLink.dataset.chatEndpoint, window.location.href);
+      if (activeContactId > 0) {
+        endpoint.searchParams.set("with", String(activeContactId));
+        endpoint.searchParams.set("after", String(lastMessageId));
+      }
+      const response = await fetch(endpoint, {
+        credentials: "same-origin",
+        cache: "no-store",
+        headers: { Accept: "application/json" },
+      });
+      if (!response.ok) throw new Error(`Chat notifications returned HTTP ${response.status}.`);
+      const result = await response.json();
+      const newMessages = Array.isArray(result.new_messages) ? result.new_messages : [];
+      newMessages.forEach((message) => {
+        renderChatMessage(message);
+        const messageId = Number(message.id);
+        if (messageId > lastMessageId) lastMessageId = messageId;
+        if (Number(message.sender_id) !== currentUserId) {
+          const contactId = Number(message.sender_id);
+          latestSeenByContact.set(contactId, messageId);
+          showChatToast(contactId, String(message.sender_office), String(message.sender_username));
+        }
+        const contactId = Number(message.sender_id) === currentUserId
+          ? Number(message.recipient_id)
+          : Number(message.sender_id);
+        updateContactLatestMessage(contactId, messageId);
+      });
+      chatNavigationLink.dataset.chatLastMessageId = String(lastMessageId);
+
+      const unreadThreads = Array.isArray(result.unread_threads) ? result.unread_threads : [];
+      unreadThreads.forEach((thread) => {
+        const contactId = Number(thread.contact_id);
+        const latestMessageId = Number(thread.latest_message_id);
+        updateContactLatestMessage(contactId, latestMessageId);
+        if (latestMessageId > (latestSeenByContact.get(contactId) || 0)) {
+          showChatToast(
+            contactId,
+            String(thread.office_label),
+            String(thread.username),
+          );
+        }
+        latestSeenByContact.set(contactId, latestMessageId);
+      });
+      updateUnreadBadges(unreadThreads);
+    } catch (error) {
+      console.error("Could not refresh chat notifications.", error);
+    } finally {
+      pollInProgress = false;
+    }
+  };
+
+  window.setInterval(pollChatNotifications, 8000);
+  void pollChatNotifications();
+}

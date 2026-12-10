@@ -14,11 +14,13 @@ session_start();
 require_once __DIR__ . '/web.php';
 require_once __DIR__ . '/actions/outgoing.php';
 require_once __DIR__ . '/actions/incoming.php';
+require_once __DIR__ . '/actions/chat.php';
 require_once __DIR__ . '/actions/backup.php';
 
 $database = application_database();
 $account = current_account($database);
 $incomingOffice = incoming_account_office($account);
+$canChat = can_use_office_chat($account);
 $flash = $_SESSION['flash_message'] ?? null;
 unset($_SESSION['flash_message']);
 
@@ -156,6 +158,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         comment_on_incoming_record($database, $account);
     }
 
+    if ($action === 'send-office-chat-message') {
+        if (!$canChat || $account === null) {
+            flash_message('Sign in with an office account to send a message.');
+            redirect_to();
+        }
+        send_office_chat_message($database, $account);
+    }
+
     if ($action === 'create-user') {
         if ($account === null || $account['role'] !== 'admin') {
             flash_message('Sign in as an administrator to create user accounts.');
@@ -272,6 +282,93 @@ if ($incomingView === 'tracking') {
 if ($incomingOffice !== 'Records Office' && $incomingView === 'entry') {
     $incomingView = 'list';
 }
+$chatView = $canChat && ($_GET['chat'] ?? '') === '1';
+$chatContacts = $chatView && $account !== null
+    ? list_chat_contacts($database, (int) $account['id'])
+    : [];
+$requestedChatContactId = filter_var($_GET['with'] ?? null, FILTER_VALIDATE_INT);
+$chatRecipient = $chatView
+    && $account !== null
+    && $requestedChatContactId !== false
+    && $requestedChatContactId !== null
+    && $requestedChatContactId > 0
+        ? find_chat_contact($database, (int) $account['id'], $requestedChatContactId)
+        : null;
+$chatMessages = $chatRecipient !== null && $account !== null
+    ? list_chat_messages($database, (int) $account['id'], (int) $chatRecipient['id'])
+    : [];
+if (($_GET['chat_notifications'] ?? '') === '1') {
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    if (!$canChat || $account === null) {
+        http_response_code(403);
+        echo json_encode(['error' => 'Office chat is unavailable.']);
+        exit;
+    }
+
+    $pollContactId = filter_var($_GET['with'] ?? null, FILTER_VALIDATE_INT);
+    $pollAfterId = filter_var($_GET['after'] ?? 0, FILTER_VALIDATE_INT);
+    $pollContact = $pollContactId !== false && $pollContactId !== null && $pollContactId > 0
+        ? find_chat_contact($database, (int) $account['id'], $pollContactId)
+        : null;
+    $newChatMessages = [];
+    if ($pollContact !== null) {
+        $afterId = $pollAfterId !== false && $pollAfterId !== null && $pollAfterId > 0
+            ? $pollAfterId
+            : 0;
+        $newChatMessages = list_chat_messages_after(
+            $database,
+            (int) $account['id'],
+            (int) $pollContact['id'],
+            $afterId
+        );
+        if ($newChatMessages !== []) {
+            $lastNewMessage = $newChatMessages[count($newChatMessages) - 1];
+            mark_chat_messages_read(
+                $database,
+                (int) $account['id'],
+                (int) $pollContact['id'],
+                $afterId,
+                (int) $lastNewMessage['id']
+            );
+        }
+        foreach ($newChatMessages as &$newChatMessage) {
+            $senderIsCurrentAccount = (int) $newChatMessage['sender_id'] === (int) $account['id'];
+            $sender = $senderIsCurrentAccount ? $account : $pollContact;
+            $newChatMessage['sender_username'] = (string) $sender['username'];
+            $newChatMessage['sender_role'] = (string) $sender['role'];
+            $newChatMessage['sender_office'] = account_role_label((string) $sender['role']);
+        }
+        unset($newChatMessage);
+    }
+    $unreadChatThreads = list_unread_chat_threads($database, (int) $account['id']);
+    echo json_encode([
+        'new_messages' => $newChatMessages,
+        'unread_threads' => $unreadChatThreads,
+    ], JSON_THROW_ON_ERROR);
+    exit;
+}
+if ($chatRecipient !== null && $account !== null && $chatMessages !== []) {
+    $lastChatMessage = $chatMessages[count($chatMessages) - 1];
+    mark_chat_messages_read(
+        $database,
+        (int) $account['id'],
+        (int) $chatRecipient['id']
+    );
+}
+$chatUnreadThreads = $canChat && $account !== null
+    ? list_unread_chat_threads($database, (int) $account['id'])
+    : [];
+$chatUnreadCounts = [];
+$chatUnreadTotal = 0;
+foreach ($chatUnreadThreads as $unreadThread) {
+    $unreadCount = (int) $unreadThread['unread_count'];
+    $chatUnreadCounts[(int) $unreadThread['contact_id']] = $unreadCount;
+    $chatUnreadTotal += $unreadCount;
+}
+$chatLastMessageId = $chatMessages === []
+    ? 0
+    : (int) $chatMessages[count($chatMessages) - 1]['id'];
 $requestedRecordYear = filter_var($_GET['year'] ?? null, FILTER_VALIDATE_INT);
 $outgoingRecordYear = in_array($outgoingView, ['list', 'logbook'], true)
     && $requestedRecordYear !== false
@@ -492,13 +589,15 @@ $outgoingPageTitles = [
     'list' => 'Outgoing List',
     'logbook' => 'Logbook',
 ];
-$pageTitle = $account !== null && $account['role'] === 'outgoing'
+$pageTitle = $chatView
+    ? 'Private Chat | DAR-RMS'
+    : ($account !== null && $account['role'] === 'outgoing'
     ? $outgoingPageTitles[$outgoingView] . ' | DAR-RMS'
     : ($incomingOffice !== null
-        ? ['dashboard' => 'Dashboard', 'entry' => 'Incoming Entry', 'list' => 'Incoming List', 'logbook' => 'Incoming Logbook'][$incomingView] . ' | DAR-RMS'
+        ? ['dashboard' => 'Dashboard', 'entry' => 'Incoming Entry', 'list' => 'Incoming List', 'logbook' => 'Incoming Routing Slip'][$incomingView] . ' | DAR-RMS'
         : ($account !== null && $account['role'] === 'admin'
             ? ['accounts' => 'Manage Accounts', 'import' => 'Import Backup', 'export' => 'Export Backup'][$adminView] . ' | DAR-RMS'
-            : 'Sign in | DAR-RMS'));
+            : 'Sign in | DAR-RMS')));
 ?>
 <!doctype html>
 <html lang="en">
@@ -527,42 +626,64 @@ $pageTitle = $account !== null && $account['role'] === 'outgoing'
 
         <?php if ($account !== null && $account['role'] === 'outgoing'): ?>
           <nav class="workspace-nav" aria-label="Outgoing sections">
-            <a href="index.php?view=dashboard"<?= $outgoingView === 'dashboard' ? ' aria-current="page"' : '' ?>>
+            <a href="index.php?view=dashboard"<?= !$chatView && $outgoingView === 'dashboard' ? ' aria-current="page"' : '' ?>>
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="3.5" y="13.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="13.5" width="7" height="7" rx="1.5" /></svg>
               <span>Dashboard</span>
             </a>
-            <a href="index.php?view=entry"<?= $outgoingView === 'entry' ? ' aria-current="page"' : '' ?>>
+            <a href="index.php?view=entry"<?= !$chatView && $outgoingView === 'entry' ? ' aria-current="page"' : '' ?>>
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" /></svg>
               <span>Outgoing Entry</span>
             </a>
-            <a href="index.php?view=list"<?= $outgoingView === 'list' ? ' aria-current="page"' : '' ?>>
+            <a href="index.php?view=list"<?= !$chatView && $outgoingView === 'list' ? ' aria-current="page"' : '' ?>>
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12" /><circle cx="4" cy="6" r=".7" /><circle cx="4" cy="12" r=".7" /><circle cx="4" cy="18" r=".7" /></svg>
               <span>List</span>
             </a>
-            <a href="index.php?view=logbook"<?= $outgoingView === 'logbook' ? ' aria-current="page"' : '' ?>>
+            <a href="index.php?view=logbook"<?= !$chatView && $outgoingView === 'logbook' ? ' aria-current="page"' : '' ?>>
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 4.5h12a2 2 0 0 1 2 2v13H8a2 2 0 0 1-2-2v-13Z" /><path d="M6 4.5v13a2 2 0 0 1-2 2M10 8h6m-6 4h6m-6 4h4" /></svg>
               <span>Logbook</span>
+            </a>
+            <a class="workspace-chat-link" href="index.php?chat=1"<?= $chatView ? ' aria-current="page"' : '' ?>
+              data-chat-notifications
+              data-chat-endpoint="index.php?chat_notifications=1"
+              data-chat-user-id="<?= (int) $account['id'] ?>"
+              data-chat-contact-id="<?= $chatRecipient === null ? '' : (int) $chatRecipient['id'] ?>"
+              data-chat-last-message-id="<?= $chatLastMessageId ?>"
+              data-chat-initial-unreads="<?= escape_html(json_encode($chatUnreadThreads, JSON_THROW_ON_ERROR)) ?>">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H7l-3.5 2v-5A7.5 7.5 0 1 1 20 11.5Z" /><path d="M8 10h8M8 14h5" /></svg>
+              <span>Chat</span>
+              <span class="chat-unread-badge" data-chat-unread-badge<?= $chatUnreadTotal === 0 ? ' hidden' : '' ?>><?= $chatUnreadTotal ?></span>
             </a>
           </nav>
         <?php elseif ($incomingOffice !== null): ?>
           <nav class="workspace-nav" aria-label="Incoming sections">
-            <a href="index.php?incoming_view=dashboard"<?= $incomingView === 'dashboard' ? ' aria-current="page"' : '' ?>>
+            <a href="index.php?incoming_view=dashboard"<?= !$chatView && $incomingView === 'dashboard' ? ' aria-current="page"' : '' ?>>
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="3.5" y="13.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="13.5" width="7" height="7" rx="1.5" /></svg>
               <span>Dashboard</span>
             </a>
             <?php if ($incomingOffice === 'Records Office'): ?>
-              <a href="index.php?incoming_view=entry"<?= $incomingView === 'entry' ? ' aria-current="page"' : '' ?>>
+              <a href="index.php?incoming_view=entry"<?= !$chatView && $incomingView === 'entry' ? ' aria-current="page"' : '' ?>>
                 <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" /></svg>
                 <span>Incoming Entry</span>
               </a>
             <?php endif; ?>
-            <a href="index.php?incoming_view=list"<?= $incomingView === 'list' ? ' aria-current="page"' : '' ?>>
+            <a href="index.php?incoming_view=list"<?= !$chatView && $incomingView === 'list' ? ' aria-current="page"' : '' ?>>
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12" /><circle cx="4" cy="6" r=".7" /><circle cx="4" cy="12" r=".7" /><circle cx="4" cy="18" r=".7" /></svg>
               <span>List</span>
             </a>
-            <a href="index.php?incoming_view=logbook"<?= $incomingView === 'logbook' ? ' aria-current="page"' : '' ?>>
+            <a href="index.php?incoming_view=logbook"<?= !$chatView && $incomingView === 'logbook' ? ' aria-current="page"' : '' ?>>
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 19V5m0 14h16M7 15l4-4 3 2 5-6" /><circle cx="19" cy="7" r="1" /></svg>
-              <span>Logbook</span>
+              <span>Routing Slip</span>
+            </a>
+            <a class="workspace-chat-link" href="index.php?chat=1"<?= $chatView ? ' aria-current="page"' : '' ?>
+              data-chat-notifications
+              data-chat-endpoint="index.php?chat_notifications=1"
+              data-chat-user-id="<?= (int) $account['id'] ?>"
+              data-chat-contact-id="<?= $chatRecipient === null ? '' : (int) $chatRecipient['id'] ?>"
+              data-chat-last-message-id="<?= $chatLastMessageId ?>"
+              data-chat-initial-unreads="<?= escape_html(json_encode($chatUnreadThreads, JSON_THROW_ON_ERROR)) ?>">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H7l-3.5 2v-5A7.5 7.5 0 1 1 20 11.5Z" /><path d="M8 10h8M8 14h5" /></svg>
+              <span>Chat</span>
+              <span class="chat-unread-badge" data-chat-unread-badge<?= $chatUnreadTotal === 0 ? ' hidden' : '' ?>><?= $chatUnreadTotal ?></span>
             </a>
           </nav>
         <?php elseif ($account !== null && $account['role'] === 'admin'): ?>
@@ -595,6 +716,10 @@ $pageTitle = $account !== null && $account['role'] === 'outgoing'
         <span class="decorative-orb orb-two" aria-hidden="true"></span>
       </section>
 
+      <?php if ($canChat): ?>
+        <a class="chat-message-toast" href="index.php?chat=1" data-chat-toast role="status" hidden></a>
+      <?php endif; ?>
+
       <section class="login-panel" aria-label="Account access">
         <?php if ($account === null): ?>
           <button class="theme-toggle" type="button" aria-label="Toggle dark mode" aria-pressed="false" title="Toggle dark mode" data-theme-toggle>
@@ -615,7 +740,9 @@ $pageTitle = $account !== null && $account['role'] === 'outgoing'
           </a>
         </div>
 
-        <?php if ($account !== null && $account['role'] === 'admin'): ?>
+        <?php if ($chatView): ?>
+          <?php require __DIR__ . '/pages/chat.php'; ?>
+        <?php elseif ($account !== null && $account['role'] === 'admin'): ?>
           <?php require __DIR__ . '/pages/admin.php'; ?>
         <?php elseif ($account !== null && $account['role'] === 'outgoing'): ?>
           <?php require __DIR__ . '/pages/outgoing.php'; ?>

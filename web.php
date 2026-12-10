@@ -93,6 +93,12 @@ function account_role_label(string $role): string
     return $role;
 }
 
+function can_use_office_chat(?array $account): bool
+{
+    return $account !== null
+        && ($account['role'] === 'outgoing' || is_incoming_account_role($account['role']));
+}
+
 function database_configuration(): array
 {
     $configuration = require __DIR__ . '/database.config.example.php';
@@ -152,6 +158,31 @@ function application_database(): PDO
         $database->exec('ALTER TABLE accounts MODIFY role VARCHAR(32) NOT NULL');
     }
     $database->exec("UPDATE accounts SET role = 'incoming_records' WHERE role = 'incoming'");
+    $database->exec(
+        'CREATE TABLE IF NOT EXISTS office_messages (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            sender_id INT UNSIGNED NOT NULL,
+            recipient_id INT UNSIGNED NOT NULL,
+            message_text VARCHAR(2000) NOT NULL,
+            sent_at DATETIME NOT NULL,
+            read_at DATETIME NULL,
+            PRIMARY KEY (id),
+            KEY office_messages_pair (sender_id, recipient_id, id),
+            KEY office_messages_recipient_pair (recipient_id, sender_id, id),
+            CONSTRAINT office_messages_sender_fk
+                FOREIGN KEY (sender_id) REFERENCES accounts (id) ON DELETE CASCADE,
+            CONSTRAINT office_messages_recipient_fk
+                FOREIGN KEY (recipient_id) REFERENCES accounts (id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+    $chatReadAtColumn = $database->prepare(
+        'SELECT COUNT(*) FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = \'office_messages\' AND COLUMN_NAME = :column_name'
+    );
+    $chatReadAtColumn->execute(['column_name' => 'read_at']);
+    if ((int) $chatReadAtColumn->fetchColumn() === 0) {
+        $database->exec('ALTER TABLE office_messages ADD COLUMN read_at DATETIME NULL');
+    }
     $database->exec(
         'CREATE TABLE IF NOT EXISTS outgoing_records (
             id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -440,6 +471,173 @@ function list_accounts(PDO $database): array
          ORDER BY created_at DESC, id DESC'
     );
     return $statement === false ? [] : $statement->fetchAll(PDO::FETCH_ASSOC);
+}
+
+function list_chat_contacts(PDO $database, int $accountId): array
+{
+    $officeRoles = array_merge(['outgoing'], array_keys(INCOMING_ACCOUNT_ROLES));
+    $roleParameterNames = array_map(
+        static fn (int $index): string => 'role_' . $index,
+        array_keys($officeRoles)
+    );
+    $rolePlaceholders = implode(', ', array_map(
+        static fn (string $name): string => ':' . $name,
+        $roleParameterNames
+    ));
+    $statement = $database->prepare(
+        'SELECT accounts.id, accounts.username, accounts.role,
+                COALESCE(latest_messages.latest_message_id, 0) AS latest_message_id
+         FROM accounts
+         LEFT JOIN (
+             SELECT participants.contact_id, MAX(participants.message_id) AS latest_message_id
+             FROM (
+                 SELECT sender_id AS contact_id, id AS message_id
+                 FROM office_messages
+                 WHERE recipient_id = :message_recipient_id
+                 UNION ALL
+                 SELECT recipient_id AS contact_id, id AS message_id
+                 FROM office_messages
+                 WHERE sender_id = :message_sender_id
+             ) participants
+             GROUP BY participants.contact_id
+         ) latest_messages ON latest_messages.contact_id = accounts.id
+         WHERE accounts.id <> :account_id
+           AND accounts.role IN (' . $rolePlaceholders . ')
+         ORDER BY COALESCE(latest_messages.latest_message_id, 0) DESC,
+                  accounts.role, accounts.username'
+    );
+    $statement->execute(array_merge(
+        [
+            'message_recipient_id' => $accountId,
+            'message_sender_id' => $accountId,
+            'account_id' => $accountId,
+        ],
+        array_combine($roleParameterNames, $officeRoles)
+    ));
+    return $statement->fetchAll(PDO::FETCH_ASSOC);
+}
+
+function find_chat_contact(PDO $database, int $accountId, int $contactId): ?array
+{
+    if ($contactId <= 0 || $contactId === $accountId) {
+        return null;
+    }
+    $officeRoles = array_merge(['outgoing'], array_keys(INCOMING_ACCOUNT_ROLES));
+    $rolePlaceholders = implode(',', array_fill(0, count($officeRoles), '?'));
+    $statement = $database->prepare(
+        'SELECT id, username, role
+         FROM accounts
+         WHERE id = ?
+           AND id <> ?
+           AND role IN (' . $rolePlaceholders . ')
+         LIMIT 1'
+    );
+    $statement->execute(array_merge([$contactId, $accountId], $officeRoles));
+    $contact = $statement->fetch(PDO::FETCH_ASSOC);
+    return is_array($contact) ? $contact : null;
+}
+
+function list_chat_messages(PDO $database, int $accountId, int $contactId): array
+{
+    $statement = $database->prepare(
+        'SELECT id, sender_id, recipient_id, message_text, sent_at
+         FROM (
+             SELECT id, sender_id, recipient_id, message_text, sent_at
+             FROM office_messages
+             WHERE (sender_id = :sender_id AND recipient_id = :recipient_id)
+                OR (sender_id = :recipient_id_reverse AND recipient_id = :sender_id_reverse)
+             ORDER BY id DESC
+             LIMIT 250
+         ) recent_messages
+         ORDER BY id ASC'
+    );
+    $statement->execute([
+        'sender_id' => $accountId,
+        'recipient_id' => $contactId,
+        'recipient_id_reverse' => $contactId,
+        'sender_id_reverse' => $accountId,
+    ]);
+    return $statement->fetchAll(PDO::FETCH_ASSOC);
+}
+
+function list_chat_messages_after(PDO $database, int $accountId, int $contactId, int $afterId): array
+{
+    $statement = $database->prepare(
+        'SELECT id, sender_id, recipient_id, message_text, sent_at
+         FROM office_messages
+         WHERE id > :after_id
+           AND (
+               (sender_id = :sender_id AND recipient_id = :recipient_id)
+               OR (sender_id = :recipient_id_reverse AND recipient_id = :sender_id_reverse)
+           )
+         ORDER BY id ASC
+         LIMIT 100'
+    );
+    $statement->execute([
+        'after_id' => $afterId,
+        'sender_id' => $accountId,
+        'recipient_id' => $contactId,
+        'recipient_id_reverse' => $contactId,
+        'sender_id_reverse' => $accountId,
+    ]);
+    return $statement->fetchAll(PDO::FETCH_ASSOC);
+}
+
+function mark_chat_messages_read(
+    PDO $database,
+    int $accountId,
+    int $contactId,
+    ?int $afterMessageId = null,
+    ?int $throughMessageId = null
+): void
+{
+    $messageStart = $afterMessageId === null ? '' : ' AND id > :after_message_id';
+    $messageLimit = $throughMessageId === null ? '' : ' AND id <= :through_message_id';
+    $statement = $database->prepare(
+        'UPDATE office_messages
+         SET read_at = :read_at
+         WHERE recipient_id = :recipient_id
+           AND sender_id = :sender_id
+           AND read_at IS NULL'
+         . $messageStart
+         . $messageLimit
+    );
+    $parameters = [
+        'read_at' => gmdate('Y-m-d H:i:s'),
+        'recipient_id' => $accountId,
+        'sender_id' => $contactId,
+    ];
+    if ($afterMessageId !== null) {
+        $parameters['after_message_id'] = $afterMessageId;
+    }
+    if ($throughMessageId !== null) {
+        $parameters['through_message_id'] = $throughMessageId;
+    }
+    $statement->execute($parameters);
+}
+
+function list_unread_chat_threads(PDO $database, int $accountId): array
+{
+    $statement = $database->prepare(
+        'SELECT messages.sender_id AS contact_id,
+                accounts.username,
+                accounts.role,
+                COUNT(*) AS unread_count,
+                MAX(messages.id) AS latest_message_id
+         FROM office_messages messages
+         INNER JOIN accounts ON accounts.id = messages.sender_id
+         WHERE messages.recipient_id = :account_id
+           AND messages.read_at IS NULL
+         GROUP BY messages.sender_id, accounts.username, accounts.role
+         ORDER BY latest_message_id DESC'
+    );
+    $statement->execute(['account_id' => $accountId]);
+    $threads = $statement->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($threads as &$thread) {
+        $thread['office_label'] = account_role_label((string) $thread['role']);
+    }
+    unset($thread);
+    return $threads;
 }
 
 function list_incoming_records(PDO $database, string $office, bool $showAll = false, ?int $year = null): array

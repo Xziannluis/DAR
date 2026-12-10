@@ -15,7 +15,7 @@ $incomingPageDetails = [
             : 'Review incoming records assigned to ' . $incomingOffice . ' and route them to the next office.',
     ],
     'logbook' => [
-        'title' => $incomingRecordYear === null ? 'Incoming Logbook' : 'Incoming Logbook · ' . $incomingRecordYear,
+        'title' => $incomingRecordYear === null ? 'Incoming Routing Slip' : 'Incoming Routing Slip · ' . $incomingRecordYear,
         'description' => $incomingRecordYear === null
             ? 'Choose a year to review incoming routes and actions.'
             : 'Track incoming documents across offices, including route history and actions taken.',

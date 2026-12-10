@@ -318,6 +318,61 @@ body.dashboard-background .page-shell-dashboard .logbook-table tbody tr:nth-chil
   color: #fff;
 }
 
+.workspace-nav .workspace-chat-link {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 0;
+}
+
+.chat-unread-badge {
+  display: inline-flex;
+  min-width: 20px;
+  height: 20px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  margin-left: auto;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #d72d43;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.chat-unread-badge[hidden],
+.chat-message-toast[hidden] {
+  display: none;
+}
+
+.chat-contact-unread-badge {
+  margin-left: auto;
+}
+
+.chat-message-toast {
+  position: fixed;
+  top: 20px;
+  right: 22px;
+  z-index: 20;
+  max-width: min(360px, calc(100vw - 32px));
+  padding: 13px 17px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 9px;
+  background: #c6283e;
+  box-shadow: 0 12px 30px rgba(27, 38, 35, 0.25);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.chat-message-toast:hover,
+.chat-message-toast:focus-visible {
+  background: #a91f32;
+}
+
 body.dashboard-background .workspace-nav a[aria-current="page"] {
   border: 1px solid rgba(212, 247, 222, 0.34);
   background: linear-gradient(105deg, rgba(199, 239, 209, 0.2), rgba(173, 222, 187, 0.08));
@@ -2035,6 +2090,17 @@ html:not([data-theme="dark"]) .logbook-table td {
   min-width: 1500px;
 }
 
+.incoming-routing-slip-print {
+  margin-top: 8px;
+  padding: 5px 8px;
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+.incoming-routing-slip-sheet {
+  display: none;
+}
+
 .incoming-record-number strong,
 .incoming-record-number span,
 .incoming-attachment-link {
@@ -2229,6 +2295,232 @@ html:not([data-theme="dark"]) .logbook-table td {
   resize: vertical;
 }
 
+.office-chat-content {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.office-chat {
+  display: grid;
+  grid-template-columns: minmax(190px, 0.32fr) minmax(0, 1fr);
+  min-height: 430px;
+  flex: 1;
+  overflow: hidden;
+  border: 1px solid #e1e9e4;
+  border-radius: 10px;
+  background: #fbfcfb;
+}
+
+.office-chat-contacts {
+  min-width: 0;
+  overflow-y: auto;
+  border-right: 1px solid #e1e9e4;
+}
+
+.office-chat-contacts h2 {
+  margin: 0;
+  padding: 17px 15px 12px;
+  color: #31464d;
+  font-size: 12px;
+}
+
+.office-chat-contacts ul {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0 8px 12px;
+  list-style: none;
+}
+
+.office-chat-contacts a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 9px 8px;
+  border-radius: 8px;
+  color: #31464d;
+  text-decoration: none;
+}
+
+.office-chat-contacts a:hover,
+.office-chat-contacts a[aria-current="page"] {
+  background: #eaf3ed;
+}
+
+.office-chat-avatar {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  background: #dcece1;
+  color: #246653;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.office-chat-contact-copy {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.office-chat-contact-copy strong,
+.office-chat-contact-copy small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.office-chat-contact-copy strong {
+  font-size: 11px;
+}
+
+.office-chat-contact-copy small,
+.office-chat-empty {
+  color: #72817b;
+  font-size: 10px;
+}
+
+.office-chat-empty {
+  padding: 0 15px;
+  line-height: 1.5;
+}
+
+.office-chat-conversation {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.office-chat-placeholder {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  flex: 1;
+  padding: 28px;
+  text-align: center;
+}
+
+.office-chat-placeholder svg {
+  width: 34px;
+  height: 34px;
+  margin-bottom: 12px;
+  stroke: #518a6a;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.6;
+}
+
+.office-chat-placeholder h2,
+.office-chat-conversation-heading h2 {
+  margin: 0;
+  color: #31464d;
+  font-family: "Manrope", sans-serif;
+  font-size: 13px;
+}
+
+.office-chat-placeholder p,
+.office-chat-conversation-heading p {
+  margin: 5px 0 0;
+  color: #72817b;
+  font-size: 10px;
+}
+
+.office-chat-conversation-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 62px;
+  padding: 10px 15px;
+  border-bottom: 1px solid #e1e9e4;
+}
+
+.office-chat-messages {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 11px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 16px;
+  list-style: none;
+}
+
+.office-chat-message {
+  align-self: flex-start;
+  max-width: min(80%, 520px);
+  padding: 9px 12px 7px;
+  border-radius: 12px 12px 12px 3px;
+  background: #edf2ee;
+}
+
+.office-chat-message-own {
+  align-self: flex-end;
+  border-radius: 12px 12px 3px 12px;
+  background: #dcefe2;
+}
+
+.office-chat-message p {
+  margin: 0;
+  color: #31464d;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.office-chat-message time {
+  display: block;
+  margin-top: 5px;
+  color: #72817b;
+  font-size: 9px;
+  text-align: right;
+}
+
+.office-chat-no-messages {
+  margin: auto;
+  color: #72817b;
+  font-size: 11px;
+}
+
+.office-chat-compose {
+  display: grid;
+  gap: 7px;
+  padding: 12px 15px;
+  border-top: 1px solid #e1e9e4;
+}
+
+.office-chat-compose label {
+  color: #52636a;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.office-chat-compose textarea {
+  width: 100%;
+  min-height: 70px;
+  padding: 9px 10px;
+  resize: vertical;
+  border: 1px solid #dfe7e4;
+  border-radius: 7px;
+  background: #fff;
+  color: #172a35;
+  font: inherit;
+  font-size: 12px;
+}
+
+.office-chat-compose .submit-button {
+  justify-self: end;
+  min-height: 34px;
+  padding: 0 13px;
+  font-size: 10px;
+}
+
 .incoming-table .incoming-route-form {
   display: grid;
   min-width: 190px;
@@ -2363,6 +2655,14 @@ html:not([data-theme="dark"]) .logbook-table td {
     white-space: nowrap;
   }
 
+  .workspace-nav .workspace-chat-link {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+    border-left: 1px solid rgba(255, 255, 255, 0.3);
+    border-radius: 0;
+  }
+
   .workspace-sidebar .panel-footer,
   .workspace-sidebar .decorative-orb {
     display: none;
@@ -2398,6 +2698,25 @@ html:not([data-theme="dark"]) .logbook-table td {
 
   .dashboard-content {
     max-height: none;
+  }
+
+  .office-chat {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 650px;
+  }
+
+  .office-chat-contacts {
+    max-height: 190px;
+    border-right: 0;
+    border-bottom: 1px solid #e1e9e4;
+  }
+
+  .office-chat-contacts ul {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  }
+
+  .office-chat-conversation {
+    min-height: 430px;
   }
 
   .month-filter {
@@ -2771,6 +3090,7 @@ html[data-theme="dark"] .year-record-count {
 
 html[data-theme="dark"] .account-form,
 html[data-theme="dark"] .month-filter,
+html[data-theme="dark"] .office-chat,
 html[data-theme="dark"] .summary-card,
 html[data-theme="dark"] .year-card,
 html[data-theme="dark"] .outgoing-record,
@@ -2788,6 +3108,7 @@ html[data-theme="dark"] body.dashboard-background .page-shell-dashboard .dashboa
 html[data-theme="dark"] body.dashboard-background .page-shell-dashboard .recent-activity-card,
 html[data-theme="dark"] body.dashboard-background .page-shell-dashboard .account-form,
 html[data-theme="dark"] body.dashboard-background .page-shell-dashboard .month-filter,
+html[data-theme="dark"] body.dashboard-background .page-shell-dashboard .office-chat,
 html[data-theme="dark"] body.dashboard-background .page-shell-dashboard .year-card,
 html[data-theme="dark"] body.dashboard-background .page-shell-dashboard .outgoing-record,
 html[data-theme="dark"] body.dashboard-background .page-shell-dashboard .service-picker-row,
@@ -2797,6 +3118,60 @@ html[data-theme="dark"] body.dashboard-background .page-shell-dashboard .edit-at
   border-color: #354842;
   background: rgba(27, 42, 39, 0.96);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18);
+}
+
+html[data-theme="dark"] .office-chat-contacts,
+html[data-theme="dark"] .office-chat-conversation-heading,
+html[data-theme="dark"] .office-chat-compose {
+  border-color: #354842;
+}
+
+html[data-theme="dark"] .office-chat-contacts h2,
+html[data-theme="dark"] .office-chat-placeholder h2,
+html[data-theme="dark"] .office-chat-conversation-heading h2 {
+  color: #edf4f1;
+}
+
+html[data-theme="dark"] .office-chat-contacts a {
+  color: #e2ebe7;
+}
+
+html[data-theme="dark"] .office-chat-contacts a:hover,
+html[data-theme="dark"] .office-chat-contacts a[aria-current="page"] {
+  background: #294238;
+}
+
+html[data-theme="dark"] .office-chat-avatar {
+  background: #29473a;
+  color: #b9e5d1;
+}
+
+html[data-theme="dark"] .office-chat-contact-copy small,
+html[data-theme="dark"] .office-chat-empty,
+html[data-theme="dark"] .office-chat-placeholder p,
+html[data-theme="dark"] .office-chat-conversation-heading p,
+html[data-theme="dark"] .office-chat-no-messages,
+html[data-theme="dark"] .office-chat-message time,
+html[data-theme="dark"] .office-chat-compose label {
+  color: #b6ccc0;
+}
+
+html[data-theme="dark"] .office-chat-message {
+  background: #253832;
+}
+
+html[data-theme="dark"] .office-chat-message-own {
+  background: #28523f;
+}
+
+html[data-theme="dark"] .office-chat-message p {
+  color: #e2ebe7;
+}
+
+html[data-theme="dark"] .office-chat-compose textarea {
+  border-color: #50685e;
+  background: #1b2b27;
+  color: #e1f2e8;
 }
 
 html[data-theme="dark"] body.dashboard-background .page-shell-dashboard .recent-activity-card li {
@@ -3050,6 +3425,11 @@ html[data-theme="dark"] body .record-action-delete {
     margin: 10mm;
   }
 
+  @page routing-slip {
+    size: A4 landscape;
+    margin: 0;
+  }
+
   html[data-theme="dark"] body,
   html[data-theme="dark"] body * {
     color: #111 !important;
@@ -3063,6 +3443,219 @@ html[data-theme="dark"] body .record-action-delete {
   body {
     min-height: 0 !important;
     background: #fff !important;
+  }
+
+  body.print-routing-slip-mode {
+    display: block !important;
+    padding: 0 !important;
+    background: #fff !important;
+  }
+
+  body.print-routing-slip-mode .page-shell-dashboard {
+    display: block !important;
+    width: 100% !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+  }
+
+  body.print-routing-slip-mode .page-shell-dashboard > :not(.login-panel),
+  body.print-routing-slip-mode .page-shell-dashboard .login-panel > :not(.dashboard-content),
+  body.print-routing-slip-mode .page-shell-dashboard .dashboard-content > :not(.outgoing-records-section),
+  body.print-routing-slip-mode .outgoing-records-section > :not(.incoming-table-scroll),
+  body.print-routing-slip-mode .incoming-table-scroll > table > thead,
+  body.print-routing-slip-mode .incoming-table-scroll > table > tbody > tr:not(:has(.incoming-routing-slip-sheet.print-target)) {
+    display: none !important;
+  }
+
+  body.print-routing-slip-mode .workspace-sidebar,
+  body.print-routing-slip-mode .mobile-brand-wrap {
+    display: none !important;
+  }
+
+  body.print-routing-slip-mode .page-shell-dashboard .login-panel {
+    min-height: 0 !important;
+    padding: 0 !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+  }
+
+  body.print-routing-slip-mode .page-shell-dashboard .dashboard-content {
+    width: 100% !important;
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+
+  body.print-routing-slip-mode * {
+    visibility: hidden !important;
+  }
+
+  body.print-routing-slip-mode .incoming-routing-slip-sheet.print-target,
+  body.print-routing-slip-mode .incoming-routing-slip-sheet.print-target * {
+    visibility: visible !important;
+  }
+
+  body.print-routing-slip-mode .incoming-routing-slip-sheet.print-target {
+    page: routing-slip;
+    position: fixed !important;
+    inset: 0 !important;
+    display: flex !important;
+    width: 297mm !important;
+    min-height: 210mm !important;
+    box-sizing: border-box !important;
+    flex-direction: column !important;
+    gap: 0 !important;
+    margin: 0 !important;
+    padding: 42mm 16mm 12mm !important;
+    overflow: hidden !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: #fff !important;
+    box-shadow: none !important;
+    color: #17150f !important;
+    font-family: Georgia, "Times New Roman", serif !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body.print-routing-slip-mode .incoming-routing-slip-sheet.print-target .routing-slip-letterhead,
+  body.print-routing-slip-mode .incoming-routing-slip-sheet.print-target .routing-slip-activity {
+    display: none !important;
+  }
+
+  .routing-slip-letterhead {
+    display: grid;
+    justify-items: center;
+    gap: 1mm;
+    text-align: center;
+  }
+
+  .routing-slip-letterhead strong {
+    font-size: 12pt;
+    line-height: 1.1;
+  }
+
+  .routing-slip-letterhead h1 {
+    margin: 4mm 0 0;
+    font-size: 15pt;
+  }
+
+  .routing-slip-details {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 3mm 18mm;
+    font-size: 11pt;
+  }
+
+  body.print-routing-slip-mode .incoming-routing-slip-sheet.print-target .routing-slip-details {
+    gap: 4mm 18mm !important;
+  }
+
+  .routing-slip-field {
+    display: flex;
+    min-width: 0;
+    align-items: flex-end;
+    gap: 3mm;
+  }
+
+  .routing-slip-field strong,
+  .routing-slip-subject strong {
+    flex: none;
+  }
+
+  body.print-routing-slip-mode .incoming-routing-slip-sheet.print-target .routing-slip-field strong,
+  body.print-routing-slip-mode .incoming-routing-slip-sheet.print-target .routing-slip-subject strong {
+    display: none !important;
+  }
+
+  .routing-slip-field span {
+    min-width: 0;
+    min-height: 6mm;
+    flex: 1;
+    padding: 0 1mm 1mm;
+    overflow-wrap: anywhere;
+    border-bottom: 1px solid #17150f;
+  }
+
+  body.print-routing-slip-mode .incoming-routing-slip-sheet.print-target .routing-slip-field span {
+    min-height: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    font-weight: 700;
+  }
+
+  .routing-slip-subject {
+    display: grid;
+    grid-column: 1 / -1;
+    gap: 2mm;
+    min-height: 22mm;
+    margin-top: 3mm;
+  }
+
+  body.print-routing-slip-mode .incoming-routing-slip-sheet.print-target .routing-slip-subject {
+    min-height: 0 !important;
+    margin-top: 2mm !important;
+    gap: 0 !important;
+  }
+
+  .routing-slip-subject span {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-weight: 700;
+  }
+
+  .routing-slip-activity {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-size: 10pt;
+  }
+
+  .routing-slip-activity th,
+  .routing-slip-activity td {
+    padding: 2mm;
+    border: 1px solid #17150f;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+  }
+
+  body.print-routing-slip-mode .incoming-routing-slip-sheet.print-target .routing-slip-activity,
+  body.print-routing-slip-mode .incoming-routing-slip-sheet.print-target .routing-slip-activity th,
+  body.print-routing-slip-mode .incoming-routing-slip-sheet.print-target .routing-slip-activity td {
+    background: #fff !important;
+    color: #17150f !important;
+  }
+
+  .routing-slip-activity th {
+    text-align: center;
+    font-size: 11pt;
+  }
+
+  .routing-slip-activity th:nth-child(1) {
+    width: 15%;
+  }
+
+  .routing-slip-activity th:nth-child(2),
+  .routing-slip-activity th:nth-child(3) {
+    width: 16%;
+  }
+
+  .routing-slip-activity th:nth-child(4) {
+    width: 53%;
+  }
+
+  .routing-slip-activity tbody td {
+    height: 22mm;
+    white-space: pre-wrap;
+  }
+
+  .routing-slip-activity tbody tr:only-child td {
+    height: 55mm;
   }
 
   body.print-record-mode {

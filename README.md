@@ -41,6 +41,7 @@ in a local MySQL/MariaDB database that you can view in phpMyAdmin.
 - `incoming_images` stores incoming image and PDF attachments as binary data.
 - `incoming_routes` stores each incoming document's route history and action-taken notes.
 - `incoming_comments` stores comments posted by incoming-office accounts in the Routing Tracker.
+- `office_messages` stores private, direct messages between office accounts.
 
 All tables use InnoDB with foreign keys, so deleting an account or record also
 removes its owned records or attachments. Incoming records start at Records Office and route through ORD to ARDA or ARDO.
@@ -51,11 +52,18 @@ action-taken notes. The Routing Tracker is available to every incoming office
 account and shows all documents across offices. Offices can comment on tracked
 documents without changing their route or current office. The tracker shows the
 latest From and To offices instead of the full route history. Every route records an
-action-taken note. ARDA can route to ARBDSP, a terminal destination without an
+action-taken note. Incoming Routing Slip records can be printed individually
+using a beige landscape form with document details and route actions. ARDA can
+route to ARBDSP, a terminal destination without an
 account, or to RCAO, where the final destination is selected from GSS,
 Cashiering, Budget, Accounting, Personnel, Planning, RIO, or Records;
 those final destinations do not have accounts. ARDO routes only to LTID or
 LSD. Existing generic incoming accounts are migrated to Records Office.
+Incoming and outgoing office accounts can open Chat from the sidebar and send
+direct messages to another office account; conversations are one-to-one. New
+messages trigger a sender-specific notification and unread badge, which clears
+when the conversation is opened. Contacts are ordered by the most recent
+conversation activity, with the latest office at the top.
 The outgoing list displays record
 cards and supports filtering by received month, searching names or record numbers,
 updating or removing records, and printing individual record cards.
@@ -68,8 +76,10 @@ updating or removing records, and printing individual record cards.
 - `scripts/migrate-sqlite-to-mysql.php` copies the existing SQLite data once.
 - `actions/outgoing.php` validates and saves outgoing records.
 - `actions/incoming.php` validates incoming entries and enforces the routing sequence.
+- `actions/chat.php` validates and saves private office messages.
 - `pages/incoming.php` and its entry/list views provide incoming entry, office queues, and the shared routing tracker.
 - `pages/admin.php` renders administrator account management.
+- `pages/chat.php` renders the one-to-one office conversation view.
 - `pages/outgoing.php` routes the outgoing dashboard, entry form, and record list.
 - `pages/outgoing-dashboard.php` shows the signed-in user's total record count.
 - `pages/outgoing-entry.php` and `pages/outgoing-list.php` render the sidebar views.

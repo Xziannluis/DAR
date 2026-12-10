@@ -42,7 +42,7 @@ $incomingMonthNames = [
     </div>
   <?php endif; ?>
   <div class="list-heading">
-    <h2 id="incoming-records-title"><?= $incomingView === 'logbook' ? $incomingRecordYear . ' Incoming Logbook' : ($incomingView === 'list' ? $incomingRecordYear . ' Incoming Records' : 'Recent incoming records') ?></h2>
+    <h2 id="incoming-records-title"><?= $incomingView === 'logbook' ? $incomingRecordYear . ' Incoming Routing Slip' : ($incomingView === 'list' ? $incomingRecordYear . ' Incoming Records' : 'Recent incoming records') ?></h2>
     <span><?= count($incomingRecords) ?> <?= count($incomingRecords) === 1 ? 'record' : 'records' ?></span>
   </div>
   <?php if (in_array($incomingView, ['list', 'logbook'], true)): ?>
@@ -159,7 +159,7 @@ $incomingMonthNames = [
           <article class="outgoing-record">
             <header class="outgoing-record-heading">
               <div>
-                <h3 class="record-identifier">B<?= escape_html($entry['book_number']) ?> #<?= escape_html($entry['record_number']) ?>-<?= escape_html($entry['record_year']) ?></h3>
+                <h3 class="record-identifier"><?= escape_html($entry['record_number']) ?></h3>
               </div>
               <div class="record-actions">
                 <?php if ($incomingOffice === 'Records Office'): ?>
@@ -293,8 +293,71 @@ $incomingMonthNames = [
                   <tr<?= $isFirstActivityRow ? ' id="incoming-record-' . $recordId . '"' : '' ?>>
                     <?php if ($isFirstActivityRow): ?>
                       <td class="incoming-record-number" rowspan="<?= $activityRowCount ?>">
-                        <strong>B<?= escape_html($entry['book_number']) ?> #<?= escape_html($entry['record_number']) ?></strong>
+                        <strong><?= escape_html($entry['record_number']) ?></strong>
                         <span><?= escape_html($entry['tdoc']) ?></span>
+                        <button class="secondary-button incoming-routing-slip-print" type="button" data-print-routing-slip="<?= $recordId ?>">Print routing slip</button>
+                        <?php
+                        $routingSlipUtcTimezone = new DateTimeZone('UTC');
+                        $routingSlipDisplayTimezone = new DateTimeZone('Asia/Manila');
+                        ?>
+                        <article class="incoming-routing-slip-sheet" id="incoming-routing-slip-<?= $recordId ?>" aria-hidden="true">
+                          <header class="routing-slip-letterhead">
+                            <strong>DEPARTMENT OF AGRARIAN REFORM</strong>
+                            <strong>Caraga Regional Office XIII</strong>
+                            <strong>Document Tracking System</strong>
+                            <h1>ROUTING SLIP</h1>
+                          </header>
+                          <section class="routing-slip-details">
+                            <div class="routing-slip-field">
+                              <strong>Doc. Control No.:</strong>
+                              <span><?= escape_html($entry['record_number']) ?></span>
+                            </div>
+                            <div class="routing-slip-field">
+                              <strong>Date Received:</strong>
+                              <span><?= escape_html($entry['date_sent']) ?></span>
+                            </div>
+                            <div class="routing-slip-field">
+                              <strong>Date of Letter:</strong>
+                              <span><?= escape_html($entry['letter_date']) ?></span>
+                            </div>
+                            <div class="routing-slip-field">
+                              <strong>Received From:</strong>
+                              <span><?= escape_html($entry['source_origin']) ?></span>
+                            </div>
+                            <div class="routing-slip-subject">
+                              <strong>Subject:</strong>
+                              <span><?= nl2br(escape_html($entry['subject_matter']), false) ?></span>
+                            </div>
+                          </section>
+                          <table class="routing-slip-activity">
+                            <thead>
+                              <tr>
+                                <th scope="col">DATE</th>
+                                <th scope="col">FROM</th>
+                                <th scope="col">TO</th>
+                                <th scope="col">ACTION REQUIRED/REQUESTED</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              <?php if ($activityRoutes === []): ?>
+                                <tr><td>&nbsp;</td><td></td><td></td><td></td></tr>
+                              <?php else: ?>
+                                <?php foreach ($activityRoutes as $route): ?>
+                                  <?php
+                                  $routeDate = (new DateTimeImmutable((string) $route['routed_at'], $routingSlipUtcTimezone))
+                                      ->setTimezone($routingSlipDisplayTimezone);
+                                  ?>
+                                  <tr>
+                                    <td><?= escape_html($routeDate->format('M j, Y')) ?></td>
+                                    <td><?= escape_html($route['from_office']) ?></td>
+                                    <td><?= escape_html($route['to_office']) ?></td>
+                                    <td><?= trim((string) $route['action_taken']) === '' ? '—' : nl2br(escape_html($route['action_taken']), false) ?></td>
+                                  </tr>
+                                <?php endforeach; ?>
+                              <?php endif; ?>
+                            </tbody>
+                          </table>
+                        </article>
                       </td>
                       <td rowspan="<?= $activityRowCount ?>"><?= escape_html(RECORD_PRIORITIES[$entry['priority'] ?? 'not_urgent'] ?? 'Not urgent') ?></td>
                       <td rowspan="<?= $activityRowCount ?>"><?= escape_html(date('M j, Y', strtotime((string) $entry['date_sent']))) ?></td>
@@ -351,7 +414,7 @@ $incomingMonthNames = [
               <?php else: ?>
                 <tr id="incoming-record-<?= $recordId ?>">
                   <td class="incoming-record-number">
-                    <strong>B<?= escape_html($entry['book_number']) ?> #<?= escape_html($entry['record_number']) ?></strong>
+                    <strong><?= escape_html($entry['record_number']) ?></strong>
                     <span><?= escape_html($entry['tdoc']) ?></span>
                   </td>
                   <td><?= escape_html(RECORD_PRIORITIES[$entry['priority'] ?? 'not_urgent'] ?? 'Not urgent') ?></td>
